@@ -1,0 +1,340 @@
+// Kayan Mix — core: helpers, data, auth, shell, router
+window.K = (() => {
+  const C = window.KAYAN_CONFIG || {};
+  const K = { views: {}, me: null, settings: {}, products: [], costs: {}, profiles: {}, cache: {} };
+  const configured = C.url && !C.url.includes('SUPABASE_URL');
+  const sb = configured ? window.supabase.createClient(C.url, C.key, {
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'kayan-auth' }
+  }) : null;
+  K.sb = sb;
+
+  // ───────── helpers
+  const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  K.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
+  K.digits = s => String(s ?? '')
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/٫/g, '.').replace(/[,،\s]/g, '');
+  K.n = v => { const x = parseFloat(K.digits(v)); return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0; };
+  K.money = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  K.sar = n => `<span class="num">${K.money(n)}</span> <small>ر.س</small>`;
+  K.sarT = n => `${K.money(n)} ر.س`;
+  const LOC = 'ar-SA-u-ca-gregory-nu-latn';
+  K.date = d => d ? new Date(d).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  K.dt = d => d ? new Date(d).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  K.uid = () => (crypto.randomUUID ? crypto.randomUUID() :
+    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+  K.isOwner = () => K.me?.role === 'owner';
+  K.who = id => K.profiles[id]?.full_name || '';
+  K.val = (root, sel) => (root.querySelector(sel)?.value || '').trim();
+
+  K.METHODS = { cash: 'كاش', card: 'بطاقة', tabby: 'تابي', tamara: 'تمارا', transfer: 'تحويل', tradein: 'استبدال', credit: 'آجل' };
+  K.JOB = {
+    received: ['تم الاستلام', 'gray'], checking: ['تحت الفحص', 'blue'], waiting_approval: ['بانتظار موافقة العميل', 'amber'],
+    waiting_parts: ['بانتظار قطع', 'amber'], repairing: ['جاري الإصلاح', 'blue'], ready: ['جاهز للتسليم', 'green'],
+    delivered: ['تم التسليم', 'done'], unrepairable: ['غير قابل للإصلاح', 'red'], cancelled: ['ملغى', 'red']
+  };
+  K.jobBadge = s => `<span class="badge b-${(K.JOB[s] || ['', 'gray'])[1]}">${K.esc((K.JOB[s] || [s])[0])}</span>`;
+  K.CATEGORIES = ['سكوترات كهربائية', 'دبابات كهربائية', 'سيارات أطفال كهربائية', 'ألعاب أطفال', 'بطاريات', 'شواحن',
+    'محركات', 'كنترولرات', 'شاشات وعدادات', 'إطارات وتيوبات', 'فرامل', 'قطع غيار', 'إكسسوارات', 'أخرى'];
+  K.KIND = { sale: ['بيع', 'ب'], purchase: ['شراء', 'ش'], tradein: ['استبدال', 'س'], job: ['صيانة', 'ص'] };
+
+  const P = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"';
+  K.I = {
+    home: `<svg ${P}><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>`,
+    sale: `<svg ${P}><path d="M6 6h15l-1.5 9h-12z"/><path d="M6 6L5 3H2"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg>`,
+    jobs: `<svg ${P}><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>`,
+    tradein: `<svg ${P}><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></svg>`,
+    purchase: `<svg ${P}><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>`,
+    products: `<svg ${P}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+    log: `<svg ${P}><path d="M4 6h16M4 12h16M4 18h10"/></svg>`,
+    settings: `<svg ${P}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
+    more: `<svg ${P}><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>`,
+    search: `<svg ${P}><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`,
+    plus: `<svg ${P}><path d="M12 5v14M5 12h14"/></svg>`,
+    print: `<svg ${P}><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>`,
+    wa: `<svg ${P}><path d="M20 12a8 8 0 0 1-11.8 7L4 20l1.1-4.1A8 8 0 1 1 20 12z"/></svg>`,
+    back: `<svg ${P}><path d="M9 6l6 6-6 6"/></svg>`
+  };
+
+  // ───────── data access
+  const errText = e => {
+    const m = e?.message || String(e);
+    if (/Failed to fetch|NetworkError|network/i.test(m)) return 'تعذر الاتصال بالإنترنت — حاول مرة أخرى';
+    if (/JWT|token/i.test(m)) return 'انتهت الجلسة — سجّل الدخول من جديد';
+    return m;
+  };
+  K.errText = errText;
+  K.rpc = async (fn, args) => {
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) throw new Error(errText(error));
+    return data;
+  };
+  K.q = async query => {
+    const { data, error } = await query;
+    if (error) throw new Error(errText(error));
+    return data;
+  };
+  K.all = async make => {           // page through more than 1000 rows
+    const out = []; const step = 1000;
+    for (let from = 0; ; from += step) {
+      const rows = await K.q(make().range(from, from + step - 1));
+      out.push(...rows);
+      if (rows.length < step) return out;
+    }
+  };
+  K.loadProducts = async () => {
+    K.products = await K.all(() => sb.from('products').select('*').order('name'));
+    if (K.isOwner()) {
+      const costs = await K.all(() => sb.from('product_costs').select('product_id,cost'));
+      K.costs = Object.fromEntries(costs.map(c => [c.product_id, Number(c.cost)]));
+    }
+  };
+  K.product = id => K.products.find(p => p.id === Number(id));
+  K.loadProfiles = async () => {
+    const rows = await K.q(sb.from('profiles').select('id,username,full_name,role,active').order('created_at'));
+    K.profiles = Object.fromEntries(rows.map(r => [r.id, r]));
+  };
+
+  // ───────── UI primitives
+  K.toast = (msg, err) => {
+    document.querySelectorAll('.toast').forEach(t => t.remove());
+    const t = document.createElement('div');
+    t.className = 'toast' + (err ? ' err' : '');
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), err ? 5200 : 2600);
+  };
+  K.modal = html => {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal';
+    wrap.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+    wrap.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    const first = wrap.querySelector('input,textarea,select');
+    if (first) setTimeout(() => first.focus(), 30);
+    return { el: wrap, close };
+  };
+  K.ask = (msg, { ok = 'تأكيد', danger = false, input = null } = {}) => new Promise(res => {
+    const m = K.modal(`<h2>${K.esc(msg)}</h2>
+      ${input ? `<label class="field"><span>${K.esc(input)}</span><input id="askIn"></label>` : ''}
+      <div class="row end" style="margin-top:16px"><button class="btn" data-x>إلغاء</button>
+      <button class="btn ${danger ? 'danger' : 'pri'}" data-ok>${K.esc(ok)}</button></div>`);
+    m.el.querySelector('[data-x]').onclick = () => { m.close(); res(input ? null : false); };
+    m.el.querySelector('[data-ok]').onclick = () => { const v = input ? m.el.querySelector('#askIn').value.trim() : true; m.close(); res(v); };
+  });
+  K.busy = async (btn, fn) => {
+    if (btn.disabled) return;
+    const txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = 'لحظة…';
+    try { return await fn(); }
+    catch (e) { K.toast(errText(e), true); }
+    finally { btn.disabled = false; btn.innerHTML = txt; }
+  };
+  K.seg = (root, sel, onChange) => {          // segmented single-choice buttons
+    const box = root.querySelector(sel);
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button[data-v]'); if (!b) return;
+      box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      onChange && onChange(b.dataset.v);
+    });
+    return () => box.querySelector('button.on')?.dataset.v;
+  };
+  K.stockTag = p => {
+    const cls = p.qty < 0 ? 'neg' : (p.qty <= (p.min_qty || 0) && p.min_qty > 0) || p.qty === 0 ? 'low' : '';
+    return `<span class="stock ${cls}">متوفر <span class="num">${p.qty}</span></span>`;
+  };
+
+  // product search box: filters cached products by name / barcode / serial
+  K.productSearch = (input, results, onPick, opts = {}) => {
+    const show = () => {
+      const q = K.digits(input.value).toLowerCase() || input.value.trim().toLowerCase();
+      const raw = input.value.trim().toLowerCase();
+      if (!raw) { results.innerHTML = ''; results.classList.add('hide'); return; }
+      const list = K.products.filter(p => p.active && (!opts.filter || opts.filter(p)) && (
+        p.name.toLowerCase().includes(raw) || (p.barcode || '').toLowerCase() === q ||
+        (p.barcode || '').toLowerCase().includes(q) || (p.serial_no || '').toLowerCase().includes(raw) ||
+        p.category.toLowerCase().includes(raw))).slice(0, 30);
+      results.classList.remove('hide');
+      results.innerHTML = (list.map(p => `<button type="button" class="item" data-id="${p.id}">
+          <div class="grow"><div class="t">${K.esc(p.name)} ${p.condition === 'used' ? '<span class="badge b-gold">مستعمل</span>' : ''}</div>
+          <div class="s">${K.esc(p.category)}${p.barcode ? ' · ' + K.esc(p.barcode) : ''}</div></div>
+          <div style="text-align:end"><div class="amt">${K.sar(p.price)}</div>${K.stockTag(p)}</div></button>`).join('')
+        || `<div class="empty">لا يوجد منتج بهذا الاسم${opts.allowNew ? ' — أضفه كمنتج جديد' : ''}</div>`);
+    };
+    input.addEventListener('input', show);
+    input.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const code = K.digits(input.value).toLowerCase();
+      const hit = K.products.find(p => p.active && p.barcode && p.barcode.toLowerCase() === code) ||
+        (results.querySelectorAll('[data-id]').length === 1 ? K.product(results.querySelector('[data-id]').dataset.id) : null);
+      if (hit) { onPick(hit); input.value = ''; show(); }
+    });
+    results.addEventListener('click', e => {
+      const b = e.target.closest('[data-id]'); if (!b) return;
+      onPick(K.product(b.dataset.id)); input.value = ''; show(); input.focus();
+    });
+    show();
+  };
+
+  // ───────── photos: compress in the browser, upload to the private bucket
+  const compress = async file => {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+    const max = 1280, s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.72));
+  };
+  K.photoPicker = box => {
+    const items = [];
+    const draw = () => {
+      box.innerHTML = items.map((it, i) => `<div class="ph"><img src="${it.url}" alt="">
+        ${it.path ? `<button type="button" data-rm="${i}" aria-label="حذف">×</button>` : ''}</div>`).join('') +
+        `<label class="add">+ صورة<input type="file" accept="image/*" capture="environment" multiple></label>`;
+      box.querySelector('input').addEventListener('change', async e => {
+        for (const f of [...e.target.files].slice(0, 8)) {
+          const it = { url: URL.createObjectURL(f), path: null }; items.push(it); draw();
+          try {
+            const blob = await compress(f);
+            const d = new Date();
+            const path = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${K.uid()}.jpg`;
+            const { error } = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg' });
+            if (error) throw error;
+            it.path = path;
+          } catch (err) { items.splice(items.indexOf(it), 1); K.toast('تعذر رفع الصورة: ' + errText(err), true); }
+          draw();
+        }
+      });
+    };
+    box.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { items.splice(+b.dataset.rm, 1); draw(); } });
+    draw();
+    return { paths: () => items.filter(i => i.path).map(i => i.path), pending: () => items.some(i => !i.path) };
+  };
+  K.showPhotos = async (box, paths) => {
+    if (!paths?.length) { box.innerHTML = '<span class="muted small">لا توجد صور</span>'; return; }
+    const { data } = await sb.storage.from('photos').createSignedUrls(paths, 3600);
+    box.innerHTML = (data || []).filter(d => d.signedUrl).map(d =>
+      `<a class="ph" href="${K.esc(d.signedUrl)}" target="_blank" rel="noopener"><img src="${K.esc(d.signedUrl)}" alt="" loading="lazy"></a>`).join('');
+  };
+
+  // ───────── print & WhatsApp
+  K.print = html => { document.getElementById('print').innerHTML = html; setTimeout(() => window.print(), 60); };
+  K.receiptHead = () => {
+    const s = K.settings || {};
+    return `<div class="c"><img src="logo.jpg" alt=""><b>${K.esc(s.shop_name || 'كيان مكس')}</b>
+      ${s.address ? `<div>${K.esc(s.address)}</div>` : ''}${s.phone ? `<div class="num">${K.esc(s.phone)}</div>` : ''}
+      ${s.vat_number ? `<div>الرقم الضريبي: <span class="num">${K.esc(s.vat_number)}</span></div>` : ''}</div>`;
+  };
+  K.waLink = (phone, text) => {
+    let d = K.digits(phone).replace(/\D/g, '');
+    if (d.startsWith('00')) d = d.slice(2);
+    else if (d.startsWith('05')) d = '966' + d.slice(1);
+    else if (d.length === 9 && d.startsWith('5')) d = '966' + d;
+    return `https://wa.me/${d}?text=${encodeURIComponent(text)}`;
+  };
+
+  // ───────── auth & shell
+  const root = () => document.getElementById('root');
+  const loginView = (msg = '') => {
+    root().innerHTML = `<div class="login"><form class="card stack" id="lf" autocomplete="on">
+      <img src="logo.jpg" alt="كيان مكس">
+      <h1 style="text-align:center">تسجيل الدخول</h1>
+      ${msg ? `<div class="badge b-red" style="display:flex">${K.esc(msg)}</div>` : ''}
+      <label class="field"><span>اسم الدخول</span><input id="lu" autocomplete="username" autocapitalize="none" dir="ltr" required></label>
+      <label class="field"><span>كلمة المرور</span><input id="lp" type="password" autocomplete="current-password" dir="ltr" required></label>
+      <button class="btn pri big" id="lb">دخول</button></form></div>`;
+    document.getElementById('lf').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = document.getElementById('lb');
+      await K.busy(btn, async () => {
+        const u = K.val(root(), '#lu').toLowerCase().replace(/\s/g, '');
+        const { error } = await sb.auth.signInWithPassword({ email: `${u}@${C.emailDomain}`, password: document.getElementById('lp').value });
+        if (error) throw new Error(/Invalid login/i.test(error.message) ? 'اسم الدخول أو كلمة المرور غير صحيحة' : error.message);
+        await boot();
+      });
+    });
+  };
+
+  const NAV = [['home', 'الرئيسية'], ['sale', 'بيع'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
+    ['purchase', 'المشتريات'], ['products', 'المنتجات والمخزون'], ['log', 'سجل العمليات'], ['settings', 'الإعدادات']];
+  const TABS = [['home', 'الرئيسية'], ['jobs', 'الصيانة'], ['sale', 'بيع'], ['tradein', 'استبدال'], ['more', 'المزيد']];
+
+  const shell = () => {
+    root().innerHTML = `<div class="app">
+      <aside class="rail"><div class="brand"><img src="icon-192.png" alt=""><b>كيان مكس<br><span class="muted small">الإدارة</span></b></div>
+        <nav class="nav">${NAV.map(([k, t]) => `<a href="#${k}" data-nav="${k}">${K.I[k]}<span>${t}</span></a>`).join('')}</nav>
+        <div class="me">${K.esc(K.me.full_name)}<br><span class="muted small">${K.isOwner() ? 'صاحب المحل' : 'عامل'}</span></div></aside>
+      <div><header class="top"><img src="icon-192.png" alt=""><b>كيان مكس</b><span class="sp"></span>
+          <span class="muted small">${K.esc(K.me.full_name)}</span></header>
+        <div id="net" class="offline hide">لا يوجد اتصال بالإنترنت — العمليات لن تُحفظ حتى يعود الاتصال</div>
+        <main id="main"></main></div>
+      <nav class="tabbar">${TABS.map(([k, t]) => `<a href="#${k}" data-nav="${k}" class="${k === 'sale' ? 'sell' : ''}">
+        ${k === 'sale' ? `<span class="ic">${K.I.sale}</span>` : K.I[k]}<span>${t}</span></a>`).join('')}</nav></div>`;
+    const net = () => document.getElementById('net')?.classList.toggle('hide', navigator.onLine);
+    window.addEventListener('online', net); window.addEventListener('offline', net); net();
+  };
+
+  let renderSeq = 0;
+  K.render = async () => {
+    const main = document.getElementById('main'); if (!main) return;
+    const [name, arg] = (location.hash.slice(1) || 'home').split('/');
+    const view = K.views[name] || K.views.home;
+    const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', purchase: 'purchase', tradein: 'tradein',
+      product: 'products', more: 'more' }[name] || name;
+    document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === base ||
+      (a.dataset.nav === 'more' && ['purchase', 'products', 'log', 'settings', 'more'].includes(base))));
+    const seq = ++renderSeq;
+    clearInterval(K.timer);
+    main.innerHTML = '<div class="loading">جاري التحميل…</div>';
+    try {
+      await view(main, arg, () => seq === renderSeq);
+    } catch (e) {
+      if (seq !== renderSeq) return;
+      main.innerHTML = `<div class="card"><h2>تعذر فتح الصفحة</h2><p class="muted">${K.esc(errText(e))}</p>
+        <button class="btn pri" id="retry">إعادة المحاولة</button></div>`;
+      document.getElementById('retry').onclick = K.render;
+    }
+    window.scrollTo(0, 0);
+  };
+  K.go = h => { if (location.hash === h) K.render(); else location.hash = h; };
+
+  K.views.more = async main => {
+    main.innerHTML = `<h1>المزيد</h1><div class="card list" style="margin-top:12px">
+      ${NAV.filter(([k]) => !['home', 'sale', 'jobs', 'tradein'].includes(k)).map(([k, t]) =>
+        `<a class="item" href="#${k}"><span class="ico sale">${K.I[k]}</span><div class="grow t">${t}</div></a>`).join('')}
+      <button class="item" id="out"><div class="grow t" style="color:var(--red)">تسجيل الخروج</div></button></div>`;
+    main.querySelector('#out').onclick = K.signOut;
+  };
+
+  K.signOut = async () => { await sb.auth.signOut(); K.me = null; loginView(); };
+
+  const boot = async () => {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return loginView();
+    const me = await K.q(sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle()).catch(() => null);
+    if (!me || !me.active) { await sb.auth.signOut(); return loginView('هذا الحساب غير مفعل — راجع صاحب المحل'); }
+    K.me = me;
+    const [settings] = await Promise.all([
+      K.q(sb.from('settings').select('*').eq('id', 1).maybeSingle()), K.loadProducts(), K.loadProfiles()]);
+    K.settings = settings || {};
+    shell();
+    K.render();
+  };
+
+  K.start = async () => {
+    if (!configured) {
+      root().innerHTML = `<div class="login"><div class="card"><img src="logo.jpg" alt=""><h2>لم يتم ربط قاعدة البيانات بعد</h2>
+        <p class="muted">أكمل إعداد ملف config.js.</p></div></div>`;
+      return;
+    }
+    window.addEventListener('hashchange', () => K.me && K.render());
+    sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && K.me) { K.me = null; loginView(); } });
+    try { await boot(); } catch (e) { loginView(errText(e)); }
+  };
+  return K;
+})();
