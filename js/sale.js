@@ -44,11 +44,11 @@
         <div class="card stack" id="pay">
           <div class="grid g2"><label class="field"><span>اسم العميل</span><input id="cn" value="${esc(cart.customer_name)}"></label>
             <label class="field"><span>الجوال</span><input id="cp" inputmode="tel" dir="ltr" value="${esc(cart.customer_phone)}"></label></div>
-          <label class="row"><input type="checkbox" id="trOn" ${cart.tradein ? 'checked' : ''}><b>العميل يسلّم جهازاً قديماً (استبدال)</b></label>
+          <label class="row"><input type="checkbox" id="trOn" ${cart.tradein ? 'checked' : ''}><b>العميل يسلّم اسكوتراً قديماً (استبدال)</b></label>
           <div id="trBox" class="box stack ${cart.tradein ? '' : 'hide'}">
-            <div class="grid g2"><label class="field"><span>الجهاز القديم <b>*</b></span><input id="tDev" placeholder="مثال: سكوتر 10 إنش"></label>
+            <div class="grid g2"><label class="field"><span>الاسكوتر القديم <b>*</b></span><input id="tDev" placeholder="مثال: سكوتر 10 إنش"></label>
               <label class="field"><span>القسم</span><select id="tCat">${K.catOptions('سكوترات كهربائية')}</select></label>
-              <label class="field"><span>قيمة الجهاز المخصومة <b>*</b></span><input id="tVal" inputmode="decimal"></label>
+              <label class="field"><span>قيمة الاسكوتر المخصومة <b>*</b></span><input id="tVal" inputmode="decimal"></label>
               <label class="field"><span>سعر بيعه لاحقاً</span><input id="tRes" inputmode="decimal"></label>
               <label class="field"><span>الرقم التسلسلي</span><input id="tSer" dir="ltr"></label>
               <label class="field"><span>هوية البائع</span><input id="tId" inputmode="numeric" dir="ltr"></label></div>
@@ -98,7 +98,7 @@
       $('#totals').innerHTML = `<div class="total-box"><span>المجموع</span><span>${sar(c.sub)}</span></div>
         ${c.disc ? `<div class="total-box"><span>الخصم</span><span>− ${sar(c.disc)}</span></div>` : ''}
         <div class="total-box big"><span>الإجمالي</span><span>${sar(c.total)}</span></div>
-        ${c.tval ? `<div class="total-box"><span>قيمة الجهاز القديم</span><span>− ${sar(c.tval)}</span></div>
+        ${c.tval ? `<div class="total-box"><span>قيمة الاسكوتر القديم</span><span>− ${sar(c.tval)}</span></div>
           <div class="total-box" style="font-weight:700"><span>المطلوب من العميل</span><span>${sar(c.due)}</span></div>` : ''}`;
       drawMix();
       $('#go').innerHTML = cart.items.length ? `تأكيد البيع — ${K.sarT(c.total)}` : 'تأكيد البيع';
@@ -160,9 +160,9 @@
       if (cart.items.some(i => !(i.price >= 0))) throw new Error('راجع الأسعار');
       let tradein = null;
       if ($('#trOn').checked) {
-        if (!K.val(main, '#tDev') || c.tval <= 0) throw new Error('اكتب الجهاز القديم وقيمته');
-        if (!K.val(main, '#cn')) throw new Error('اكتب اسم العميل (هو بائع الجهاز القديم)');
-        if (c.tval > c.total) throw new Error('قيمة الجهاز القديم أكبر من الفاتورة — سجّلها من شاشة شراء مستعمل');
+        if (!K.val(main, '#tDev') || c.tval <= 0) throw new Error('اكتب الاسكوتر القديم وقيمته');
+        if (!K.val(main, '#cn')) throw new Error('اكتب اسم العميل (هو بائع الاسكوتر القديم)');
+        if (c.tval > c.total) throw new Error('قيمة الاسكوتر القديم أكبر من الفاتورة — سجّلها من شاشة شراء مستعمل');
         if (tPh.pending()) throw new Error('انتظر حتى تكتمل الصور');
         tradein = { device: K.val(main, '#tDev'), category: K.val(main, '#tCat'), value: c.tval, resale_price: n($('#tRes').value),
           serial_no: K.val(main, '#tSer'), seller_id_no: K.val(main, '#tId'), condition_notes: K.val(main, '#tNote'),
@@ -211,7 +211,7 @@
         ${Number(sale.discount) ? `<tr><td>الخصم</td><td class="r num">− ${money(sale.discount)}</td></tr>` : ''}
         <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(sale.total)} ر.س</b></td></tr>
         ${pays.map(p => `<tr><td>${K.METHODS[p.method]}</td><td class="r num">${money(p.amount)}</td></tr>`).join('')}</table>
-      ${tr ? `<hr><div class="small">جهاز مستلم بالاستبدال: ${esc(tr.device)} — <span class="num">${money(tr.value)}</span> ر.س</div>` : ''}
+      ${tr ? `<hr><div class="small">اسكوتر مستلم بالاستبدال: ${esc(tr.device)} — <span class="num">${money(tr.value)}</span> ر.س</div>` : ''}
       ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}
       <div class="c small" style="margin-top:8px">شكراً لزيارتكم</div></div>`;
     const waText = `${K.settings.shop_name || 'كيان مكس'}\nإيصال ${sale.no} — ${K.date(sale.created_at)}\n` +
@@ -226,7 +226,7 @@
           ${sale.customer_phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(K.waLink(sale.customer_phone, waText))}">${K.I.wa} واتساب</a>` : ''}</div>
           ${profit != null ? `<div class="between"><span class="muted">ربح الفاتورة</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>` : ''}
           ${sale.notes ? `<div><span class="muted">ملاحظة:</span> ${esc(sale.notes)}</div>` : ''}
-          ${tr ? `<a class="btn gold" href="#tradein/${tr.id}">الجهاز المستعمل ${esc(tr.no)}</a>` : ''}
+          ${tr ? `<a class="btn gold" href="#tradein/${tr.id}">الاسكوتر المستعمل ${esc(tr.no)}</a>` : ''}
           ${K.isOwner() && sale.status === 'done' ? '<button class="btn danger" id="void">إلغاء الفاتورة</button>' : ''}</div></div>`;
     main.querySelector('#pr').onclick = () => K.print(body);
     const v = main.querySelector('#void');

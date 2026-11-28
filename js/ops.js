@@ -119,25 +119,25 @@
     if (id) return tradeinDetail(main, id);
     const recent = await K.q(sb().from('tradeins').select('*').order('created_at', { ascending: false }).limit(20));
     const uid = K.uid();
-    main.innerHTML = `<div class="head"><div><h1>شراء مستعمل</h1><div class="muted">الاستبدال مع بيع جهاز جديد يُسجّل من شاشة البيع.</div></div>
+    main.innerHTML = `<div class="head"><div><h1>شراء مستعمل</h1><div class="muted">الاستبدال مع بيع اسكوتر جديد يُسجّل من شاشة البيع.</div></div>
       <a class="btn" href="#sale">${K.I.tradein} استبدال مع بيع</a></div>
       <div class="split"><div class="card stack">
         <h2>البائع</h2>
         <div class="grid g2"><label class="field"><span>الاسم <b>*</b></span><input id="sn" required></label>
           <label class="field"><span>الجوال</span><input id="sp" inputmode="tel" dir="ltr"></label>
           <label class="field"><span>رقم الهوية / الإقامة</span><input id="si" inputmode="numeric" dir="ltr"></label></div>
-        <h2>الجهاز</h2>
-        <div class="grid g2"><label class="field"><span>الجهاز <b>*</b></span><input id="dv" required placeholder="مثال: دباب 60V أحمر"></label>
+        <h2>الاسكوتر</h2>
+        <div class="grid g2"><label class="field"><span>الاسكوتر <b>*</b></span><input id="dv" required placeholder="مثال: دباب 60V أحمر"></label>
           <label class="field"><span>القسم</span><select id="ct">${K.catOptions('سكوترات كهربائية')}</select></label>
           <label class="field"><span>الرقم التسلسلي / الشاسيه</span><input id="sr" dir="ltr"></label></div>
         <div id="chk"></div>
         <label class="field"><span>ملاحظات الحالة</span><textarea id="cn"></textarea></label>
-        <div><div class="field"><span>صور الجهاز</span></div><div class="photos" id="ph"></div></div></div>
+        <div><div class="field"><span>صور الاسكوتر</span></div><div class="photos" id="ph"></div></div></div>
       <div class="card stack">
         <label class="field"><span>المبلغ المدفوع للبائع <b>*</b></span><input id="vl" inputmode="decimal"></label>
         <div><div class="field"><span>طريقة الدفع</span></div><div class="seg" id="pm"><button type="button" data-v="cash" class="on">كاش</button><button type="button" data-v="transfer">تحويل</button></div></div>
         <label class="field"><span>سعر البيع المتوقع</span><input id="rs" inputmode="decimal"></label>
-        <label class="row small"><input type="checkbox" id="ack"> البائع أقرّ بأن الجهاز ملكه وخالٍ من أي مطالبات</label>
+        <label class="row small"><input type="checkbox" id="ack"> البائع أقرّ بأن الاسكوتر ملكه وخالٍ من أي مطالبات</label>
         <button class="btn pri big" id="save">حفظ الشراء</button></div></div>
       <div class="card" style="margin-top:14px"><h2>آخر الاستبدالات والمستعمل</h2><div class="list">
         ${recent.map(t => `<a class="item" href="#tradein/${t.id}"><span class="ico tradein">س</span><div class="grow">
@@ -146,15 +146,15 @@
     const $ = s => main.querySelector(s);
     const chk = K.checklist($('#chk')), ph = K.photoPicker($('#ph')), pm = K.seg(main, '#pm');
     $('#save').onclick = e => K.busy(e.currentTarget, async () => {
-      if (!K.val(main, '#sn') || !K.val(main, '#dv')) throw new Error('اكتب اسم البائع ونوع الجهاز');
+      if (!K.val(main, '#sn') || !K.val(main, '#dv')) throw new Error('اكتب اسم البائع ونوع الاسكوتر');
       if (!(n($('#vl').value) > 0)) throw new Error('اكتب المبلغ المدفوع');
-      if (!$('#ack').checked) throw new Error('أكّد إقرار البائع بملكية الجهاز');
+      if (!$('#ack').checked) throw new Error('أكّد إقرار البائع بملكية الاسكوتر');
       if (ph.pending()) throw new Error('انتظر حتى تكتمل الصور');
       const res = await K.rpc('create_tradein', { p: { client_uid: uid, seller_name: K.val(main, '#sn'), seller_phone: K.val(main, '#sp'),
         seller_id_no: K.val(main, '#si'), device: K.val(main, '#dv'), category: K.val(main, '#ct'), serial_no: K.val(main, '#sr'),
         checklist: chk(), condition_notes: K.val(main, '#cn'), photos: ph.paths(), value: n($('#vl').value), pay_method: pm(),
         resale_price: n($('#rs').value) } });
-      K.toast(`حُفظ ${res.no} ودخل الجهاز المخزون`);
+      K.toast(`حُفظ ${res.no} ودخل الاسكوتر المخزون`);
       await K.loadProducts();
       K.go(`#tradein/${res.id}`);
     });
@@ -181,11 +181,11 @@
         ${t.pay_method ? `<div class="between"><span class="muted">طريقة الدفع</span><b>${K.METHODS[t.pay_method]}</b></div>` : ''}
         <h3 style="margin-top:12px">الفحص</h3>${K.checkView(t.checklist)}
         ${t.condition_notes ? `<p>${esc(t.condition_notes)}</p>` : ''}<div class="photos" id="ph"></div></div>
-      <div class="card stack"><h2>متابعة الجهاز</h2>
+      <div class="card stack"><h2>متابعة الاسكوتر</h2>
         ${prod ? `<a class="between" href="#product/${prod.id}" style="color:inherit;text-decoration:none"><span class="muted">سعر البيع</span><b>${sar(prod.price)}</b></a>` : ''}
         ${cost ? `<div class="between"><span class="muted">التكلفة مع التجديد</span><b>${sar(cost.cost)}</b></div>` : ''}
         ${s ? `<a class="between" href="#receipt/${s.sale_id}" style="color:inherit"><span class="muted">بيع في ${esc(s.sales.no)}</span><b>${sar(s.price)}</b></a>
-          ${cost ? `<div class="between"><span class="muted">ربح الجهاز</span><b style="color:var(--green)">${sar(s.price - cost.cost)}</b></div>` : ''}` : ''}
+          ${cost ? `<div class="between"><span class="muted">ربح الاسكوتر</span><b style="color:var(--green)">${sar(s.price - cost.cost)}</b></div>` : ''}` : ''}
         ${t.sale_id ? `<a class="btn" href="#receipt/${t.sale_id}">فاتورة البيع المرتبطة</a>` : ''}
         ${jobs.map(j => `<a class="btn" href="#job/${j.id}">أمر تجديد ${esc(j.no)} ${K.jobBadge(j.status)}</a>`).join('')}
         ${t.status === 'done' && prod && prod.qty > 0 && !jobs.some(j => !['delivered', 'cancelled'].includes(j.status)) ? '<button class="btn gold" id="ref">فتح أمر تجديد (قطع تُضاف لتكلفته)</button>' : ''}
@@ -194,12 +194,12 @@
     const rf = main.querySelector('#ref');
     if (rf) rf.onclick = () => K.busy(rf, async () => {
       const r = await K.rpc('create_job', { p: { client_uid: K.uid(), internal: true, product_id: t.product_id, device: prod.name,
-        serial_no: t.serial_no, problem: 'تجديد جهاز مستعمل قبل البيع', condition_notes: t.condition_notes } });
+        serial_no: t.serial_no, problem: 'تجديد اسكوتر مستعمل قبل البيع', condition_notes: t.condition_notes } });
       K.go(`#job/${r.id}`);
     });
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      const r = await K.ask('إلغاء شراء الجهاز المستعمل؟', { ok: 'إلغاء', danger: true, input: 'السبب' });
+      const r = await K.ask('إلغاء شراء الاسكوتر المستعمل؟', { ok: 'إلغاء', danger: true, input: 'السبب' });
       if (r === null) return;
       await K.busy(v, async () => { await K.rpc('void_tradein', { p_id: t.id, p_reason: r }); await K.loadProducts(); K.render(); });
     };

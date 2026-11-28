@@ -98,7 +98,7 @@
       </div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(d.payments || {}, ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'])}
-          <p class="muted small" style="margin:10px 0 0">تشمل دفعات الصيانة. الاستبدال قيمة أجهزة وليس نقداً.</p></div>
+          <p class="muted small" style="margin:10px 0 0">تشمل دفعات الصيانة. الاستبدال قيمة اسكوترات وليس نقداً.</p></div>
         <div class="card"><h2>${period === 'today' ? 'الأكثر مبيعاً اليوم' : 'المبيعات حسب اليوم'}</h2>
           ${period === 'today' ? (d.top.length ? `<div class="list">${d.top.map(x => `<div class="item"><div class="grow t">${esc(x.name)}</div>
             <span class="muted num">×${x.qty}</span><b>${sar(x.total)}</b></div>`).join('')}</div>` : '<div class="empty">لا مبيعات بعد</div>')
@@ -107,13 +107,13 @@
       <div class="grid g3" style="margin-top:14px">
         <div class="card"><div class="between"><h2>في الصيانة الآن</h2><b class="num">${openCount}</b></div>
           ${open.length ? `<div class="list">${order.filter(k => j.open[k]).map(k => `<a class="item" href="#jobs/${k}">
-            <div class="grow">${K.jobBadge(k)}</div><b class="num">${j.open[k]}</b></a>`).join('')}</div>` : '<div class="empty">لا أجهزة مفتوحة</div>'}</div>
+            <div class="grow">${K.jobBadge(k)}</div><b class="num">${j.open[k]}</b></a>`).join('')}</div>` : '<div class="empty">لا اسكوترات مفتوحة</div>'}</div>
         <div class="card"><h2>نواقص المخزون</h2>
           ${st.low.length ? `<div class="list">${st.low.map(x => `<a class="item" href="#product/${x.id}"><div class="grow t">${esc(x.name)}</div>
             <span class="stock ${x.qty < 0 ? 'neg' : 'low'}">متوفر <span class="num">${x.qty}</span></span></a>`).join('')}</div>` : '<div class="empty">لا نواقص</div>'}</div>
         <div class="card"><h2>المخزون</h2>
           <div class="between"><span class="muted">أصناف متوفرة</span><b class="num">${st.items}</b></div>
-          <div class="between"><span class="muted">أجهزة مستعملة للبيع</span><b class="num">${st.used_items}</b></div>
+          <div class="between"><span class="muted">اسكوترات مستعملة للبيع</span><b class="num">${st.used_items}</b></div>
           ${owner ? `<div class="between"><span class="muted">القيمة بسعر البيع</span><b>${sar(st.value_price)}</b></div>
           <div class="between"><span class="muted">القيمة بالتكلفة</span><b>${sar(st.value_cost)}</b></div>
           <div class="between"><span class="muted">ربح متوقع</span><b class="pos" style="color:var(--green)">${sar(st.value_price - st.value_cost)}</b></div>` : ''}</div>
