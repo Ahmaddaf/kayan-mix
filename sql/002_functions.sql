@@ -101,9 +101,9 @@ create or replace function public._make_tradein(t jsonb, p_kind text, p_sale big
 language plpgsql security definer set search_path = public as $$
 declare v_pid bigint; v_tid bigint; v_value numeric := public._num(t,'value');
 begin
-  if public._txt(t,'device') is null then raise exception 'اكتب نوع الجهاز المستعمل'; end if;
+  if public._txt(t,'device') is null then raise exception 'اكتب نوع الاسكوتر المستعمل'; end if;
   if public._txt(t,'seller_name') is null then raise exception 'اسم البائع مطلوب'; end if;
-  if v_value < 0 then raise exception 'قيمة الجهاز المستعمل غير صحيحة'; end if;
+  if v_value < 0 then raise exception 'قيمة الاسكوتر المستعمل غير صحيحة'; end if;
   insert into public.products (name, category, condition, price, qty, serial_no, notes, created_by)
   values (public._txt(t,'device') || ' (مستعمل)', coalesce(public._txt(t,'category'), 'مستعمل'), 'used',
           public._num(t,'resale_price'), 0, public._txt(t,'serial_no'), public._txt(t,'condition_notes'), auth.uid())
@@ -184,7 +184,7 @@ begin
 
   if v_tr is not null and jsonb_typeof(v_tr) = 'object' then
     v_tval := public._num(v_tr,'value');
-    if v_tval <= 0 then raise exception 'اكتب قيمة الجهاز المستعمل'; end if;
+    if v_tval <= 0 then raise exception 'اكتب قيمة الاسكوتر المستعمل'; end if;
     if v_tval > v_total then raise exception 'قيمة الاستبدال أكبر من الفاتورة — سجّلها كشراء مستعمل'; end if;
     if public._txt(v_tr,'seller_name') is null then
       v_tr := v_tr || jsonb_build_object('seller_name', coalesce(v_sale.customer_name, 'عميل'),
@@ -328,7 +328,7 @@ begin
     if found then return jsonb_build_object('id', v_j.id, 'no', v_j.no, 'duplicate', true); end if;
   end if;
   if not v_internal and public._txt(p,'customer_name') is null then raise exception 'اسم العميل مطلوب'; end if;
-  if public._txt(p,'device') is null then raise exception 'نوع الجهاز مطلوب'; end if;
+  if public._txt(p,'device') is null then raise exception 'نوع الاسكوتر مطلوب'; end if;
   if public._txt(p,'problem') is null then raise exception 'وصف العطل مطلوب'; end if;
   insert into public.jobs (client_uid, internal, product_id, customer_name, customer_phone, device, serial_no, problem,
                            accessories, condition_notes, photos, job_type, estimate, expected_at, warranty_days, notes, created_by)
