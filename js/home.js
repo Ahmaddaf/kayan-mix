@@ -12,7 +12,7 @@
   };
   K.PERIODS = [['today', 'اليوم'], ['week', '7 أيام'], ['month', 'هذا الشهر'], ['year', 'هذه السنة']];
 
-  K.actLink = a => ({ sale: `#receipt/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}` })[a.kind];
+  K.actLink = a => ({ sale: `#receipt/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}`, expense: `#expense/${a.id}` })[a.kind];
   K.actItem = a => {
     const [label, ch] = K.KIND[a.kind];
     const st = a.kind === 'job' ? K.jobBadge(a.status) : a.status === 'void' ? '<span class="badge b-red">ملغاة</span>' : '';
@@ -62,7 +62,8 @@
         <a class="btn pri" href="#sale">${K.I.sale} بيع جديد</a>
         <a class="btn" href="#job-new">${K.I.jobs} استلام صيانة</a>
         <a class="btn" href="#tradein">${K.I.tradein} استبدال / شراء مستعمل</a>
-        <a class="btn" href="#purchase">${K.I.purchase} فاتورة شراء</a></div>
+        <a class="btn" href="#purchase">${K.I.purchase} فاتورة شراء</a>
+        <a class="btn" href="#expenses">${K.I.expenses} مصروف</a></div>
       <div id="dash"><div class="loading">جاري التحميل…</div></div>`;
 
     const load = async () => {
@@ -71,7 +72,7 @@
         K.rpc('dashboard', { p_from: r.from.toISOString(), p_to: r.to.toISOString() }),
         K.q(K.sb.from('activity').select('*').order('created_at', { ascending: false }).limit(12))]);
       if (!alive()) return;
-      const s = d.sales, j = d.jobs, t = d.tradeins, p = d.purchases, st = d.stock;
+      const s = d.sales, j = d.jobs, t = d.tradeins, p = d.purchases, st = d.stock, ex = d.expenses || { total: 0, daily: 0, monthly: null, by_category: [] };
       const margin = s.total > 0 && s.profit != null ? Math.round(s.profit / (s.total) * 100) : null;
       const open = Object.entries(j.open || {});
       const openCount = open.reduce((a, [, n]) => a + n, 0);
@@ -86,6 +87,14 @@
           <span class="sub"><span class="num">${t.exchange}</span> استبدال · <span class="num">${t.purchase}</span> شراء مستعمل</span></a>
         <a class="card kpi" href="#purchase"><span class="lbl">المشتريات</span><span class="val">${sar(p.total)}</span>
           <span class="sub"><span class="num">${p.count}</span> فاتورة${p.credit > 0 ? ` · آجل <span class="num">${money(p.credit)}</span>` : ''}</span></a>
+      </div>
+      <div class="grid ${owner ? 'g2' : ''}" style="margin-top:14px">
+        <a class="card kpi" href="#expenses${owner && ex.pending_count > 0 ? '/monthly' : ''}"><span class="lbl">المصروفات</span><span class="val">${sar(ex.total)}</span>
+          <span class="sub">${owner && ex.monthly != null ? `يومية <span class="num">${money(ex.daily)}</span> · حصة الشهرية <span class="num">${money(ex.monthly)}</span>` : 'المصروفات اليومية'}</span>
+          ${owner && ex.pending_count > 0 ? `<span class="sub" style="color:var(--amber);font-weight:600"><span class="num">${ex.pending_count}</span> مصروف شهري لم يُسجل هذا الشهر (<span class="num">${money(ex.pending_total)}</span>)</span>` : ''}</a>
+        ${owner && d.net_profit != null ? `<div class="card kpi"><span class="lbl">صافي الربح بعد المصروفات</span>
+          <span class="val" style="color:${d.net_profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(d.net_profit)}</span>
+          <span class="sub">ربح المبيعات + ربح الصيانة − المصروفات</span></div>` : ''}
       </div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(d.payments || {}, ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'])}

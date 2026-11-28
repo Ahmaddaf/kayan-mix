@@ -90,7 +90,7 @@
     d.setDate(d.getDate() - 30); const from = d.toISOString().slice(0, 10);
     let kind = 'all';
     main.innerHTML = `<div class="head"><h1>سجل العمليات</h1></div>
-      <div class="row" style="margin-bottom:12px"><div class="chips" id="kc">${[['all', 'الكل'], ['sale', 'مبيعات'], ['purchase', 'مشتريات'], ['tradein', 'استبدال ومستعمل'], ['job', 'صيانة']]
+      <div class="row" style="margin-bottom:12px"><div class="chips" id="kc">${[['all', 'الكل'], ['sale', 'مبيعات'], ['purchase', 'مشتريات'], ['tradein', 'استبدال ومستعمل'], ['job', 'صيانة'], ['expense', 'مصروفات']]
         .map(([k, t], i) => `<button class="chip ${i ? '' : 'on'}" data-k="${k}">${t}</button>`).join('')}</div></div>
       <div class="row" style="margin-bottom:12px"><label class="field"><span>من</span><input type="date" id="fr" value="${from}"></label>
         <label class="field"><span>إلى</span><input type="date" id="to" value="${to}"></label></div>
@@ -140,7 +140,7 @@
           <label class="field"><span>كلمة المرور</span><input id="upw" dir="ltr"></label>
           <label class="field"><span>الصلاحية</span><select id="ur"><option value="worker">عامل</option><option value="owner">صاحب محل / مدير</option></select></label></div>
         <button class="btn" id="addU">إضافة</button></div>
-      <div class="card stack"><h2>تصدير إلى Excel</h2><p class="muted small" style="margin:0">ملف فيه المبيعات والمشتريات والاستبدال والصيانة والمخزون. احفظ نسخة كل أسبوع.</p>
+      <div class="card stack"><h2>تصدير إلى Excel</h2><p class="muted small" style="margin:0">ملف فيه المبيعات والمشتريات والاستبدال والصيانة والمصروفات والمخزون. احفظ نسخة كل أسبوع.</p>
         <div class="row"><label class="field"><span>من</span><input type="date" id="ef" value="${from}"></label><label class="field"><span>إلى</span><input type="date" id="et" value="${to}"></label></div>
         <button class="btn pri" id="exp">تنزيل ملف Excel</button></div>` : ''}
       </div>`;
@@ -186,7 +186,8 @@
     const fr = new Date(fromD + 'T00:00:00').toISOString(), t0 = new Date(toD + 'T00:00:00'); t0.setDate(t0.getDate() + 1);
     const to = t0.toISOString();
     const inRange = (tbl, sel = '*', col = 'created_at') => K.all(() => sb().from(tbl).select(sel).gte(col, fr).lt(col, to).order(col));
-    const [sales, purchases, tradeins, jobs, moves] = await Promise.all([inRange('sales'), inRange('purchases'), inRange('tradeins'), inRange('jobs_view'), inRange('stock_moves')]);
+    const [sales, purchases, tradeins, jobs, moves, expenses] = await Promise.all([inRange('sales'), inRange('purchases'), inRange('tradeins'), inRange('jobs_view'), inRange('stock_moves'),
+      K.all(() => sb().from('expenses').select('*').gte('expense_date', fromD).lte('expense_date', toD).order('expense_date'))]);
     const ids = sales.map(s => s.id), pids = purchases.map(p => p.id);
     const chunk = async (tbl, col, list, sel = '*') => {
       const out = [];
@@ -215,6 +216,8 @@
       'الصيانة': jobs.map(j => ({ 'الرقم': j.no, 'الاستلام': dt(j.created_at), 'التسليم': dt(j.delivered_at), 'العميل': j.customer_name, 'الجوال': j.customer_phone || '',
         'الجهاز': j.device, 'العطل': j.problem, 'الحالة': K.JOB[j.status][0], 'النوع': j.internal ? 'تجديد' : j.job_type, 'الأجرة': num(j.labor), 'القطع': num(j.parts_total),
         'الخصم': num(j.discount), 'الإجمالي': num(j.total), 'المدفوع': num(j.paid) })),
+      'المصروفات': expenses.map(e => ({ 'الرقم': e.no, 'التاريخ': e.expense_date, 'يومي/شهري': e.kind === 'monthly' ? 'شهري' : 'يومي', 'الشهر': e.month ? e.month.slice(0, 7) : '', 'النوع': e.category, 'المبلغ': num(e.amount), 'الدفع': K.METHODS[e.pay_method],
+        'ملاحظة': e.note || '', 'الحالة': e.status === 'void' ? 'ملغى' : 'مكتمل', 'الموظف': K.who(e.created_by) })),
       'المخزون الحالي': K.products.map(p => ({ 'المنتج': p.name, 'القسم': p.category, 'الحالة': p.condition === 'used' ? 'مستعمل' : 'جديد', 'الباركود': p.barcode || '',
         'الكمية': p.qty, 'سعر البيع': num(p.price), 'التكلفة': num(K.costs[p.id] ?? 0), 'القيمة بالتكلفة': p.qty * (K.costs[p.id] || 0), 'نشط': p.active ? 'نعم' : 'لا' })),
       'حركة المخزون': moves.map(m => ({ 'التاريخ': dt(m.created_at), 'المنتج': K.product(m.product_id)?.name || m.product_id, 'الحركة': REASON[m.reason], 'الكمية': m.qty_change, 'ملاحظة': m.note || '', 'الموظف': K.who(m.created_by) }))

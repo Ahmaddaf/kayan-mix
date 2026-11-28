@@ -37,7 +37,7 @@ window.K = (() => {
   K.jobBadge = s => `<span class="badge b-${(K.JOB[s] || ['', 'gray'])[1]}">${K.esc((K.JOB[s] || [s])[0])}</span>`;
   K.CATEGORIES = ['سكوترات كهربائية', 'دبابات كهربائية', 'سيارات أطفال كهربائية', 'ألعاب أطفال', 'بطاريات', 'شواحن',
     'محركات', 'كنترولرات', 'شاشات وعدادات', 'إطارات وتيوبات', 'فرامل', 'قطع غيار', 'إكسسوارات', 'أخرى'];
-  K.KIND = { sale: ['بيع', 'ب'], purchase: ['شراء', 'ش'], tradein: ['استبدال', 'س'], job: ['صيانة', 'ص'] };
+  K.KIND = { sale: ['بيع', 'ب'], purchase: ['شراء', 'ش'], tradein: ['استبدال', 'س'], job: ['صيانة', 'ص'], expense: ['مصروف', 'م'] };
 
   const P = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"';
   K.I = {
@@ -48,6 +48,7 @@ window.K = (() => {
     purchase: `<svg ${P}><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>`,
     products: `<svg ${P}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
     log: `<svg ${P}><path d="M4 6h16M4 12h16M4 18h10"/></svg>`,
+    expenses: `<svg ${P}><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>`,
     settings: `<svg ${P}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
     more: `<svg ${P}><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>`,
     search: `<svg ${P}><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`,
@@ -261,7 +262,7 @@ window.K = (() => {
   };
 
   const NAV = [['home', 'الرئيسية'], ['sale', 'بيع'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
-    ['purchase', 'المشتريات'], ['products', 'المنتجات والمخزون'], ['log', 'سجل العمليات'], ['settings', 'الإعدادات']];
+    ['purchase', 'المشتريات'], ['expenses', 'المصروفات'], ['products', 'المنتجات والمخزون'], ['log', 'سجل العمليات'], ['settings', 'الإعدادات']];
   const TABS = [['home', 'الرئيسية'], ['jobs', 'الصيانة'], ['sale', 'بيع'], ['tradein', 'استبدال'], ['more', 'المزيد']];
 
   const shell = () => {
@@ -285,9 +286,9 @@ window.K = (() => {
     const [name, arg] = (location.hash.slice(1) || 'home').split('/');
     const view = K.views[name] || K.views.home;
     const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', purchase: 'purchase', tradein: 'tradein',
-      product: 'products', more: 'more' }[name] || name;
+      product: 'products', expense: 'expenses', more: 'more' }[name] || name;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === base ||
-      (a.dataset.nav === 'more' && ['purchase', 'products', 'log', 'settings', 'more'].includes(base))));
+      (a.dataset.nav === 'more' && ['purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
     const seq = ++renderSeq;
     clearInterval(K.timer);
     main.innerHTML = '<div class="loading">جاري التحميل…</div>';

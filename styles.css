@@ -120,6 +120,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--red)
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .chip .n{font-size:12.5px;background:var(--surface);color:var(--ink);border-radius:999px;padding:0 7px}
 .chip.on .n{background:rgb(255 255 255 / .2);color:inherit}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
@@ -152,6 +153,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--red)
 .ico.purchase{background:var(--blue-soft);color:var(--blue)}
 .ico.tradein{background:var(--gold-soft);color:var(--gold)}
 .ico.job{background:var(--green-soft);color:var(--green)}
+.ico.expense{background:var(--surface);color:var(--ink)}
 .empty{padding:26px 10px;text-align:center;color:var(--muted)}
 
 /* ── bars */
