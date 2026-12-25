@@ -218,7 +218,7 @@
       items.map(i => `• ${i.name} × ${i.qty} = ${money(i.line_total)}`).join('\n') +
       (Number(sale.discount) ? `\nالخصم: ${money(sale.discount)}` : '') + `\nالإجمالي: ${money(sale.total)} ر.س\nشكراً لزيارتكم`;
     main.innerHTML = `<div class="head"><div><h1>إيصال <span class="num">${esc(sale.no)}</span></h1>
-      <div class="muted">${K.esc(K.who(sale.created_by))}${sale.status === 'void' ? ' · <span class="badge b-red">ملغاة</span>' : ''}</div></div>
+      <div class="muted">${sale.job_id ? 'قطع صيانة · ' : ''}${K.esc(K.who(sale.created_by))}${sale.status === 'void' ? ' · <span class="badge b-red">ملغاة</span>' : ''}</div></div>
       <div class="row"><a class="btn pri" href="#sale">${K.I.plus} بيع جديد</a></div></div>
       ${sale.status === 'void' ? `<div class="card" style="margin-bottom:14px;border-color:var(--red)">أُلغيت ${K.dt(sale.voided_at)}${sale.void_reason ? ' — ' + esc(sale.void_reason) : ''}. المخزون رجع.</div>` : ''}
       <div class="split"><div>${body}</div>
@@ -227,7 +227,8 @@
           ${profit != null ? `<div class="between"><span class="muted">ربح الفاتورة</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>` : ''}
           ${sale.notes ? `<div><span class="muted">ملاحظة:</span> ${esc(sale.notes)}</div>` : ''}
           ${tr ? `<a class="btn gold" href="#tradein/${tr.id}">الاسكوتر المستعمل ${esc(tr.no)}</a>` : ''}
-          ${K.isOwner() && sale.status === 'done' ? '<button class="btn danger" id="void">إلغاء الفاتورة</button>' : ''}</div></div>`;
+          ${sale.job_id ? `<a class="btn" href="#job/${sale.job_id}">${K.I.jobs} عملية الصيانة</a>` : ''}
+          ${K.isOwner() && sale.status === 'done' && !sale.job_id ? '<button class="btn danger" id="void">إلغاء الفاتورة</button>' : ''}</div></div>`;
     main.querySelector('#pr').onclick = () => K.print(body);
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {

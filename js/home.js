@@ -15,7 +15,7 @@
   K.actLink = a => ({ sale: `#receipt/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}`, expense: `#expense/${a.id}` })[a.kind];
   K.actItem = a => {
     const [label, ch] = K.KIND[a.kind];
-    const st = a.kind === 'job' ? K.jobBadge(a.status) : a.status === 'void' ? '<span class="badge b-red">ملغاة</span>' : '';
+    const st = a.kind === 'job' ? (a.status === 'cancelled' ? '<span class="badge b-red">ملغاة</span>' : '') : a.status === 'void' ? '<span class="badge b-red">ملغاة</span>' : '';
     return `<a class="item" href="${K.actLink(a)}"><span class="ico ${a.kind}">${ch}</span>
       <div class="grow"><div class="t">${esc(a.title)}</div>
       <div class="s"><span class="num">${esc(a.no)}</span> · ${label} · ${K.dt(a.created_at)}${K.who(a.created_by) ? ' · ' + esc(K.who(a.created_by)) : ''}</div></div>
@@ -60,7 +60,7 @@
       <div class="chips" id="per">${K.PERIODS.map(([k, t]) => `<button class="chip ${k === period ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div></div>
       <div class="row" style="margin-bottom:16px">
         <a class="btn pri" href="#sale">${K.I.sale} بيع جديد</a>
-        <a class="btn" href="#job-new">${K.I.jobs} استلام صيانة</a>
+        <a class="btn" href="#jobs">${K.I.jobs} صيانة</a>
         <a class="btn" href="#tradein">${K.I.tradein} استبدال / شراء مستعمل</a>
         <a class="btn" href="#purchase">${K.I.purchase} فاتورة شراء</a>
         <a class="btn" href="#expenses">${K.I.expenses} مصروف</a></div>
@@ -74,15 +74,12 @@
       if (!alive()) return;
       const s = d.sales, j = d.jobs, t = d.tradeins, p = d.purchases, st = d.stock, ex = d.expenses || { total: 0, daily: 0, monthly: null, by_category: [] };
       const margin = s.total > 0 && s.profit != null ? Math.round(s.profit / (s.total) * 100) : null;
-      const open = Object.entries(j.open || {});
-      const openCount = open.reduce((a, [, n]) => a + n, 0);
-      const order = ['received', 'checking', 'waiting_approval', 'waiting_parts', 'repairing', 'ready'];
       main.querySelector('#dash').innerHTML = `
       <div class="grid g4">
         <a class="card kpi main" href="#log"><span class="lbl">المبيعات</span><span class="val">${sar(s.total)}</span>
           <span class="sub"><span class="num">${s.count}</span> فاتورة${owner && s.profit != null ? ` · ربح <b class="num">${money(s.profit)}</b>${margin != null ? ` (<span class="num">${margin}%</span>)` : ''}` : ''}</span></a>
-        <a class="card kpi" href="#jobs"><span class="lbl">الصيانة</span><span class="val">${sar(j.revenue)}</span>
-          <span class="sub"><span class="num">${j.delivered}</span> سُلّم · <span class="num">${j.received}</span> استُلم${owner && j.profit != null ? ` · <span class="pos">ربح <span class="num">${money(j.profit)}</span></span>` : ''}</span></a>
+        <a class="card kpi" href="#jobs"><span class="lbl">مصنعية الصيانة</span><span class="val">${sar(j.revenue)}</span>
+          <span class="sub"><span class="num">${j.delivered}</span> صيانة · القطع ضمن المبيعات</span></a>
         <a class="card kpi" href="#tradein"><span class="lbl">الاستبدال والمستعمل</span><span class="val">${sar(t.value)}</span>
           <span class="sub"><span class="num">${t.exchange}</span> استبدال · <span class="num">${t.purchase}</span> شراء مستعمل</span></a>
         <a class="card kpi" href="#purchase"><span class="lbl">المشتريات</span><span class="val">${sar(p.total)}</span>
@@ -94,20 +91,17 @@
           ${owner && ex.pending_count > 0 ? `<span class="sub" style="color:var(--amber);font-weight:600"><span class="num">${ex.pending_count}</span> مصروف شهري لم يُسجل هذا الشهر (<span class="num">${money(ex.pending_total)}</span>)</span>` : ''}</a>
         ${owner && d.net_profit != null ? `<div class="card kpi"><span class="lbl">صافي الربح بعد المصروفات</span>
           <span class="val" style="color:${d.net_profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(d.net_profit)}</span>
-          <span class="sub">ربح المبيعات + ربح الصيانة − المصروفات</span></div>` : ''}
+          <span class="sub">ربح المبيعات + المصنعية − المصروفات</span></div>` : ''}
       </div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(d.payments || {}, ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'])}
-          <p class="muted small" style="margin:10px 0 0">تشمل دفعات الصيانة. الاستبدال قيمة اسكوترات وليس نقداً.</p></div>
+          <p class="muted small" style="margin:10px 0 0">تشمل المصنعية. الاستبدال قيمة اسكوترات وليس نقداً.</p></div>
         <div class="card"><h2>${period === 'today' ? 'الأكثر مبيعاً اليوم' : 'المبيعات حسب اليوم'}</h2>
           ${period === 'today' ? (d.top.length ? `<div class="list">${d.top.map(x => `<div class="item"><div class="grow t">${esc(x.name)}</div>
             <span class="muted num">×${x.qty}</span><b>${sar(x.total)}</b></div>`).join('')}</div>` : '<div class="empty">لا مبيعات بعد</div>')
             : columns(d.daily, period, r)}</div>
       </div>
-      <div class="grid g3" style="margin-top:14px">
-        <div class="card"><div class="between"><h2>في الصيانة الآن</h2><b class="num">${openCount}</b></div>
-          ${open.length ? `<div class="list">${order.filter(k => j.open[k]).map(k => `<a class="item" href="#jobs/${k}">
-            <div class="grow">${K.jobBadge(k)}</div><b class="num">${j.open[k]}</b></a>`).join('')}</div>` : '<div class="empty">لا اسكوترات مفتوحة</div>'}</div>
+      <div class="grid g2" style="margin-top:14px">
         <div class="card"><h2>نواقص المخزون</h2>
           ${st.low.length ? `<div class="list">${st.low.map(x => `<a class="item" href="#product/${x.id}"><div class="grow t">${esc(x.name)}</div>
             <span class="stock ${x.qty < 0 ? 'neg' : 'low'}">متوفر <span class="num">${x.qty}</span></span></a>`).join('')}</div>` : '<div class="empty">لا نواقص</div>'}</div>

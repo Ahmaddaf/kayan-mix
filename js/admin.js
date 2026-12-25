@@ -102,8 +102,8 @@
         .order('created_at', { ascending: false }).limit(500);
       if (kind !== 'all') q = q.eq('kind', kind);
       const rows = await K.q(q);
-      const total = rows.filter(r => r.status !== 'void' && r.amount != null).reduce((a, r) => a + Number(r.amount), 0);
-      main.querySelector('#sum').innerHTML = `<span class="num">${rows.length}</span> عملية${kind !== 'all' && kind !== 'job' ? ` · المجموع ${sar(total)}` : ''}`;
+      const total = rows.filter(r => !['void', 'cancelled'].includes(r.status) && r.amount != null).reduce((a, r) => a + Number(r.amount), 0);
+      main.querySelector('#sum').innerHTML = `<span class="num">${rows.length}</span> عملية${kind !== 'all' ? ` · ${kind === 'job' ? 'المصنعية' : 'المجموع'} ${sar(total)}` : ''}`;
       main.querySelector('#list').innerHTML = rows.map(K.actItem).join('') || '<div class="empty">لا عمليات في هذه الفترة</div>';
     };
     main.querySelector('#kc').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k;
@@ -194,7 +194,9 @@
       for (let i = 0; i < list.length; i += 200) out.push(...await K.all(() => sb().from(tbl).select(sel).in(col, list.slice(i, i + 200))));
       return out;
     };
-    const [items, pays, pitems] = await Promise.all([chunk('sale_items', 'sale_id', ids), chunk('sale_payments', 'sale_id', ids), chunk('purchase_items', 'purchase_id', pids)]);
+    const [items, pays, pitems, jpays] = await Promise.all([chunk('sale_items', 'sale_id', ids), chunk('sale_payments', 'sale_id', ids), chunk('purchase_items', 'purchase_id', pids),
+      chunk('job_payments', 'job_id', jobs.map(j => j.id))]);
+    const jSale = Object.fromEntries(sales.filter(s => s.job_id).map(s => [s.job_id, s])), jNo = Object.fromEntries(jobs.map(j => [j.id, j.no]));
     const costs = await chunk('sale_item_costs', 'sale_item_id', items.map(i => i.id));
     const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
     const sNo = Object.fromEntries(sales.map(s => [s.id, s])), pNo = Object.fromEntries(purchases.map(p => [p.id, p.no]));
@@ -203,7 +205,7 @@
     const pm = id => pays.filter(p => p.sale_id === id).map(p => `${K.METHODS[p.method]} ${p.amount}`).join(' + ');
     const sheets = {
       'المبيعات': sales.map(s => ({ 'الرقم': s.no, 'التاريخ': dt(s.created_at), 'العميل': s.customer_name || '', 'الجوال': s.customer_phone || '',
-        'المجموع': num(s.subtotal), 'الخصم': num(s.discount), 'الإجمالي': num(s.total), 'الدفع': pm(s.id), 'الحالة': s.status === 'void' ? 'ملغاة' : 'مكتملة', 'الموظف': K.who(s.created_by) })),
+        'المجموع': num(s.subtotal), 'الخصم': num(s.discount), 'الإجمالي': num(s.total), 'الدفع': pm(s.id), 'الحالة': s.status === 'void' ? 'ملغاة' : 'مكتملة', 'قطع صيانة': jNo[s.job_id] || '', 'الموظف': K.who(s.created_by) })),
       'أصناف المبيعات': items.map(i => ({ 'الفاتورة': sNo[i.sale_id]?.no, 'التاريخ': dt(sNo[i.sale_id]?.created_at), 'المنتج': i.name, 'الكمية': i.qty, 'السعر': num(i.price),
         'الإجمالي': num(i.line_total), 'الرقم التسلسلي': i.serial_no || '', 'تكلفة الوحدة': num(cm[i.id] ?? 0), 'الربح': Number(i.line_total) - i.qty * (cm[i.id] || 0),
         'الحالة': sNo[i.sale_id]?.status === 'void' ? 'ملغاة' : '' })),
@@ -213,9 +215,11 @@
       'الاستبدال والمستعمل': tradeins.map(t => ({ 'الرقم': t.no, 'التاريخ': dt(t.created_at), 'النوع': t.kind === 'exchange' ? 'استبدال' : 'شراء مستعمل', 'الاسكوتر': t.device,
         'الرقم التسلسلي': t.serial_no || '', 'البائع': t.seller_name, 'الجوال': t.seller_phone || '', 'الهوية': t.seller_id_no || '', 'القيمة': num(t.value),
         'سعر البيع المتوقع': num(t.resale_price), 'الحالة': t.status === 'void' ? 'ملغاة' : 'مكتملة' })),
-      'الصيانة': jobs.map(j => ({ 'الرقم': j.no, 'الاستلام': dt(j.created_at), 'التسليم': dt(j.delivered_at), 'العميل': j.customer_name, 'الجوال': j.customer_phone || '',
-        'الاسكوتر': j.device, 'العطل': j.problem, 'الحالة': K.JOB[j.status][0], 'النوع': j.internal ? 'تجديد' : j.job_type, 'الأجرة': num(j.labor), 'القطع': num(j.parts_total),
-        'الخصم': num(j.discount), 'الإجمالي': num(j.total), 'المدفوع': num(j.paid) })),
+      'الصيانة': jobs.map(j => { const sl = jSale[j.id], parts = sl ? Number(sl.total) : num(j.parts_total);
+        return { 'الرقم': j.no, 'التاريخ': dt(j.created_at), 'الاسكوتر': j.device, 'العطل': j.problem, 'المصنعية': num(j.labor),
+          'قطع الغيار (ضمن المبيعات)': parts, 'فاتورة القطع': sl?.no || '', 'الإجمالي': Number(j.labor) + Number(parts || 0),
+          'الدفع': [...new Set([...jpays.filter(p => p.job_id === j.id), ...pays.filter(p => sl && p.sale_id === sl.id)].map(p => K.METHODS[p.method]))].join(' + '),
+          'النوع': j.internal ? 'تجديد مستعمل' : 'صيانة', 'الحالة': j.status === 'cancelled' ? 'ملغاة' : j.internal ? K.JOB[j.status][0] : 'مكتملة', 'الموظف': K.who(j.created_by) }; }),
       'المصروفات': expenses.map(e => ({ 'الرقم': e.no, 'التاريخ': e.expense_date, 'يومي/شهري': e.kind === 'monthly' ? 'شهري' : 'يومي', 'الشهر': e.month ? e.month.slice(0, 7) : '', 'النوع': e.category, 'المبلغ': num(e.amount), 'الدفع': K.METHODS[e.pay_method],
         'ملاحظة': e.note || '', 'الحالة': e.status === 'void' ? 'ملغى' : 'مكتمل', 'الموظف': K.who(e.created_by) })),
       'المخزون الحالي': K.products.map(p => ({ 'المنتج': p.name, 'القسم': p.category, 'الحالة': p.condition === 'used' ? 'مستعمل' : 'جديد', 'الباركود': p.barcode || '',

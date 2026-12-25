@@ -1,193 +1,227 @@
-// Kayan Mix — maintenance workshop
+// Kayan Mix — maintenance: one simple form (scooter, fault, parts, labour) + refurbishing used scooters
 (() => {
   const { esc, sar, money, n } = K;
   const sb = () => K.sb;
-  const OPEN = ['received', 'checking', 'waiting_approval', 'waiting_parts', 'repairing', 'ready'];
-  const TYPES = { paid: 'مدفوعة', warranty: 'ضمان', free: 'مجانية' };
-  const today = () => new Date().toISOString().slice(0, 10);
-  const late = j => j.expected_at && OPEN.includes(j.status) && j.status !== 'ready' && j.expected_at < today();
+  const PAY = ['cash', 'card', 'tabby', 'tamara', 'transfer'];
+  const newJob = () => ({ uid: K.uid(), device: '', problem: '', parts: [], manual: '', labor: '', method: 'cash' });
+  let draft = null, period = 'today';
 
-  K.views.jobs = async (main, filter) => {
-    filter = filter || 'open';
-    const [open, closed] = await Promise.all([
-      K.q(sb().from('jobs_view').select('*').in('status', OPEN).order('created_at', { ascending: false }).limit(500)),
-      K.q(sb().from('jobs_view').select('*').not('status', 'in', `(${OPEN.join(',')})`).order('updated_at', { ascending: false }).limit(100))]);
-    const all = [...open, ...closed];
-    const count = s => all.filter(j => j.status === s).length;
-    const chips = [['open', 'المفتوحة', open.length], ...OPEN.map(s => [s, K.JOB[s][0], count(s)]),
-      ['delivered', 'تم التسليم', count('delivered')], ['internal', 'تجديد مستعمل', all.filter(j => j.internal && OPEN.includes(j.status)).length],
-      ['closed', 'ملغى / غير قابل', count('cancelled') + count('unrepairable')]];
-    main.innerHTML = `<div class="head"><h1>الصيانة</h1><a class="btn pri" href="#job-new">${K.I.plus} استلام اسكوتر</a></div>
-      <div class="steps" style="margin-bottom:12px">${chips.map(([k, t, c]) => `<button class="chip ${k === filter ? 'on' : ''}" data-f="${k}">${t} <span class="n num">${c}</span></button>`).join('')}</div>
-      <div class="search" style="margin-bottom:12px">${K.I.search}<input id="q" placeholder="بحث بالاسم أو الجوال أو رقم الأمر أو الرقم التسلسلي"></div>
-      <div class="card"><div class="list" id="list"></div></div>`;
-    const draw = () => {
-      const q = main.querySelector('#q').value.trim().toLowerCase(), qd = K.digits(q);
-      let rows = all.filter(j => filter === 'open' ? OPEN.includes(j.status) : filter === 'internal' ? j.internal && OPEN.includes(j.status)
-        : filter === 'closed' ? ['cancelled', 'unrepairable'].includes(j.status) : j.status === filter);
-      if (q) rows = all.filter(j => [j.no, j.customer_name, j.customer_phone, j.serial_no, j.device].some(v => (v || '').toLowerCase().includes(q) || (qd && (v || '').includes(qd))));
-      main.querySelector('#list').innerHTML = rows.map(j => `<a class="item" href="#job/${j.id}"><span class="ico job">ص</span>
-        <div class="grow"><div class="t">${esc(j.device)} — ${esc(j.customer_name)}</div>
-        <div class="s"><span class="num">${esc(j.no)}</span> · ${K.dt(j.created_at)}${j.customer_phone ? ` · <span class="num">${esc(j.customer_phone)}</span>` : ''}
-        ${j.internal ? ' · تجديد' : j.job_type !== 'paid' ? ' · ' + TYPES[j.job_type] : ''}</div></div>
-        <div style="text-align:end">${K.jobBadge(j.status)}${late(j) ? '<div class="small" style="color:var(--red)">متأخر</div>' : j.total > 0 ? `<div class="small">${sar(j.total)}</div>` : ''}</div></a>`).join('')
-        || '<div class="empty">لا توجد اسكوترات هنا</div>';
-    };
-    main.querySelector('.steps').addEventListener('click', e => {
-      const b = e.target.closest('[data-f]'); if (!b) return;
-      filter = b.dataset.f; main.querySelector('#q').value = '';
-      main.querySelectorAll('.steps .chip').forEach(c => c.classList.toggle('on', c === b));
-      history.replaceState(null, '', `#jobs/${filter}`); draw();
-    });
-    main.querySelector('#q').addEventListener('input', draw);
-    draw();
-  };
-
-  K.views['job-new'] = async main => {
-    const uid = K.uid();
-    main.innerHTML = `<div class="head"><h1>استلام اسكوتر للصيانة</h1></div>
+  // ───────── the repair form with the list of repairs under it
+  K.views.jobs = async (main, arg, alive) => {
+    draft = draft || newJob();
+    const scooters = K.products.filter(p => p.active && /سكوتر|دباب|سيار/.test(p.category)).map(p => p.name);
+    main.innerHTML = `<div class="head"><h1>الصيانة</h1></div>
       <div class="split"><div class="card stack">
-        <div class="grid g2"><label class="field"><span>اسم العميل <b>*</b></span><input id="cn"></label>
-          <label class="field"><span>الجوال</span><input id="cp" inputmode="tel" dir="ltr"></label>
-          <label class="field"><span>الاسكوتر <b>*</b></span><input id="dv" placeholder="مثال: سكوتر Jawad Speed أسود"></label>
-          <label class="field"><span>الرقم التسلسلي</span><input id="sr" dir="ltr"></label></div>
-        <label class="field"><span>وصف العطل <b>*</b></span><textarea id="pb"></textarea></label>
-        <div class="grid g2"><label class="field"><span>الملحقات المستلمة</span><input id="ac" placeholder="شاحن، مفتاح…"></label>
-          <label class="field"><span>حالة الاسكوتر عند الاستلام</span><input id="cd" placeholder="خدوش، كسر…"></label></div>
-        <div><div class="field"><span>صور الاسكوتر</span></div><div class="photos" id="ph"></div></div></div>
-      <div class="card stack">
-        <div><div class="field"><span>نوع الصيانة</span></div><div class="seg" id="tp">
-          ${Object.entries(TYPES).map(([k, t], i) => `<button type="button" data-v="${k}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div></div>
-        <label class="field"><span>التكلفة المتوقعة</span><input id="es" inputmode="decimal"></label>
-        <label class="field"><span>موعد التسليم المتوقع</span><input id="ex" type="date"></label>
-        <button class="btn pri big" id="save">حفظ وإصدار إيصال الاستلام</button></div></div>`;
+        <label class="field"><span>نوع الاسكوتر <b>*</b></span><input id="dv" list="dvL" autocomplete="off" value="${esc(draft.device)}"></label>
+        <label class="field"><span>العطل <b>*</b></span><input id="pb" list="pbL" autocomplete="off" value="${esc(draft.problem)}"></label>
+        <datalist id="dvL"></datalist><datalist id="pbL"></datalist>
+        <div class="pair"><label class="field"><span>المصنعية</span><input id="lb" inputmode="decimal" placeholder="0" value="${esc(draft.labor)}"></label>
+          <label class="field"><span>سعر قطع الغيار</span><input id="mp" inputmode="decimal" placeholder="0" value="${esc(draft.manual)}"></label></div>
+        <div><div class="search">${K.I.search}<input id="pq" placeholder="أو اختر القطعة من المخزون" autocomplete="off"></div>
+          <div id="pr" class="results hide"></div><div id="parts"></div></div>
+        <div id="tot"></div>
+        <div class="seg" id="pm">${PAY.map(m => `<button type="button" data-v="${m}" class="${m === draft.method ? 'on' : ''}">${K.METHODS[m]}</button>`).join('')}</div>
+        <button class="btn pri big" id="save">حفظ</button></div>
+      <div class="card"><div class="chips" id="per">${K.PERIODS.filter(([k]) => k !== 'year').map(([k, t]) => `<button class="chip ${k === period ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
+        <div id="sum" style="margin-top:12px"></div><div class="list" id="list"><div class="loading">جاري التحميل…</div></div></div></div>
+      <div id="refurb"></div>`;
     const $ = s => main.querySelector(s);
-    const ph = K.photoPicker($('#ph')), tp = K.seg(main, '#tp');
-    $('#save').onclick = e => K.busy(e.currentTarget, async () => {
-      if (!K.val(main, '#cn') || !K.val(main, '#dv') || !K.val(main, '#pb')) throw new Error('اكتب اسم العميل والاسكوتر والعطل');
-      if (ph.pending()) throw new Error('انتظر حتى تكتمل الصور');
-      const r = await K.rpc('create_job', { p: { client_uid: uid, customer_name: K.val(main, '#cn'), customer_phone: K.val(main, '#cp'),
-        device: K.val(main, '#dv'), serial_no: K.val(main, '#sr'), problem: K.val(main, '#pb'), accessories: K.val(main, '#ac'),
-        condition_notes: K.val(main, '#cd'), photos: ph.paths(), job_type: tp(), estimate: n($('#es').value), expected_at: $('#ex').value } });
-      K.toast(`تم الاستلام ${r.no}`);
-      K.go(`#job/${r.id}`);
+
+    const calc = () => {
+      const parts = Math.round((draft.parts.reduce((a, i) => a + i.qty * i.price, 0) + n(draft.manual)) * 100) / 100;
+      const labor = n(draft.labor);
+      return { parts, labor, total: Math.round((parts + labor) * 100) / 100 };
+    };
+    const drawTotals = () => {
+      const c = calc();
+      $('#tot').innerHTML = !(c.parts && c.labor) ? '' : `<div class="total-box"><span>المصنعية <small class="muted">(صيانة)</small></span><span>${sar(c.labor)}</span></div>
+        <div class="total-box"><span>قطع الغيار <small class="muted">(مبيعات)</small></span><span>${sar(c.parts)}</span></div>
+        <div class="total-box big"><span>الإجمالي</span><span>${sar(c.total)}</span></div>`;
+      $('#save').textContent = c.total ? `حفظ — ${K.sarT(c.total)}` : 'حفظ';
+    };
+    const drawParts = () => {
+      $('#parts').innerHTML = draft.parts.map((it, i) => {
+        const p = K.product(it.product_id) || {};
+        return `<div class="cart-line" data-i="${i}"><div><div class="t" style="font-weight:600">${esc(it.name)}</div>
+            ${p.qty != null && it.qty > p.qty ? `<div class="small" style="color:var(--amber)">المتوفر في النظام <span class="num">${p.qty}</span> فقط</div>` : ''}</div>
+          <b class="num">${money(it.qty * it.price)}</b>
+          <div class="ctl"><div class="qty"><button type="button" data-a="dec">−</button><input data-f="qty" inputmode="numeric" value="${it.qty}" aria-label="الكمية"><button type="button" data-a="inc">+</button></div>
+            <input class="price-in" data-f="price" inputmode="decimal" value="${it.price}" aria-label="السعر">
+            <button type="button" class="btn sm danger" data-a="rm">حذف</button></div></div>`;
+      }).join('');
+      drawTotals();
+    };
+
+    [['#dv', 'device'], ['#pb', 'problem'], ['#lb', 'labor'], ['#mp', 'manual']].forEach(([s, k]) =>
+      $(s).addEventListener('input', e => { draft[k] = e.target.value; drawTotals(); }));
+    K.seg(main, '#pm', v => { draft.method = v; });
+    K.productSearch($('#pq'), $('#pr'), p => {
+      const ex = draft.parts.find(i => i.product_id === p.id);
+      if (ex) ex.qty += 1; else draft.parts.push({ product_id: p.id, name: p.name, qty: 1, price: Number(p.price) });
+      drawParts();
+    }, { filter: p => p.condition === 'new' });
+    $('#parts').addEventListener('click', e => {
+      const b = e.target.closest('[data-a]'); if (!b) return;
+      const i = +b.closest('[data-i]').dataset.i, it = draft.parts[i];
+      if (b.dataset.a === 'inc') it.qty++;
+      if (b.dataset.a === 'dec') it.qty = Math.max(1, it.qty - 1);
+      if (b.dataset.a === 'rm') draft.parts.splice(i, 1);
+      drawParts();
     });
+    $('#parts').addEventListener('change', e => {
+      const f = e.target.dataset.f; if (!f) return;
+      const it = draft.parts[+e.target.closest('[data-i]').dataset.i];
+      if (f === 'qty') it.qty = Math.max(1, Math.round(n(e.target.value)) || 1);
+      if (f === 'price') it.price = Math.max(0, n(e.target.value));
+      drawParts();
+    });
+
+    const load = async () => {
+      const r = K.range(period);
+      const rows = await K.q(sb().from('jobs_view').select('*').eq('internal', false)
+        .gte('created_at', r.from.toISOString()).lt('created_at', r.to.toISOString()).order('created_at', { ascending: false }).limit(1000));
+      const sales = rows.length ? await K.q(sb().from('sales').select('job_id,total,status').not('job_id', 'is', null)
+        .gte('created_at', r.from.toISOString()).lt('created_at', r.to.toISOString()).limit(1000)) : [];
+      if (!alive()) return;
+      const pm = Object.fromEntries(sales.map(s => [s.job_id, s.status === 'done' ? Number(s.total) : 0]));
+      const ok = rows.filter(j => j.status !== 'cancelled');
+      const labor = ok.reduce((a, j) => a + Number(j.labor), 0), parts = ok.reduce((a, j) => a + (pm[j.id] || 0), 0);
+      $('#sum').innerHTML = `<div class="total-box"><span><span class="num">${ok.length}</span> صيانة · المصنعية</span><b>${sar(labor)}</b></div>
+        <div class="total-box"><span>قطع الغيار <small class="muted">(ضمن المبيعات)</small></span><b>${sar(parts)}</b></div>`;
+      $('#list').innerHTML = rows.map(j => `<a class="item" href="#job/${j.id}"><span class="ico job">ص</span>
+        <div class="grow"><div class="t">${esc(j.device)}</div><div class="s">${esc(j.problem)}</div>
+          <div class="s"><span class="num">${esc(j.no)}</span> · ${K.dt(j.created_at)}</div></div>
+        <div style="text-align:end">${j.status === 'cancelled' ? '<span class="badge b-red">ملغاة</span>' : `<div class="amt">${sar(j.labor)}</div>
+          ${pm[j.id] ? `<div class="small muted">قطع <span class="num">${money(pm[j.id])}</span></div>` : ''}`}</div></a>`).join('')
+        || '<div class="empty">لا توجد صيانة في هذه الفترة</div>';
+    };
+    const suggest = async () => {
+      const old = await K.q(sb().from('jobs').select('device,problem').eq('internal', false).order('id', { ascending: false }).limit(200));
+      if (!alive()) return;
+      const opts = list => [...new Set(list)].slice(0, 80).map(v => `<option value="${esc(v)}">`).join('');
+      $('#dvL').innerHTML = opts([...old.map(j => j.device), ...scooters]);
+      $('#pbL').innerHTML = opts(old.map(j => j.problem));
+    };
+    const refurb = async () => {
+      const rows = await K.q(sb().from('jobs').select('id,no,device,status').eq('internal', true)
+        .not('status', 'in', '(delivered,cancelled)').order('created_at', { ascending: false }));
+      if (!alive() || !rows.length) return;
+      $('#refurb').innerHTML = `<div class="card" style="margin-top:14px"><h2>تجديد اسكوترات مستعملة</h2><div class="list">${rows.map(j =>
+        `<a class="item" href="#job/${j.id}"><div class="grow t">${esc(j.device)}</div>${K.jobBadge(j.status)}</a>`).join('')}</div></div>`;
+    };
+
+    $('#per').addEventListener('click', e => {
+      const b = e.target.closest('[data-p]'); if (!b) return;
+      period = b.dataset.p;
+      main.querySelectorAll('#per .chip').forEach(c => c.classList.toggle('on', c === b));
+      load().catch(err => K.toast(K.errText(err), true));
+    });
+    $('#save').onclick = e => K.busy(e.currentTarget, async () => {
+      const d = draft, c = calc();
+      if (!d.device.trim()) throw new Error('اكتب نوع الاسكوتر');
+      if (!d.problem.trim()) throw new Error('اكتب العطل');
+      if (c.labor < 0 || n(d.manual) < 0) throw new Error('راجع المبالغ');
+      if (!c.total && !(await K.ask('حفظ الصيانة بدون أي مبلغ؟', { ok: 'حفظ' }))) return;
+      const r = await K.rpc('create_repair', { p: { client_uid: d.uid, device: d.device, problem: d.problem, labor: c.labor,
+        parts_price: n(d.manual), method: d.method, parts: d.parts.map(i => ({ product_id: i.product_id, qty: i.qty, price: i.price })) } });
+      if (d.parts.length) await K.loadProducts().catch(() => {});
+      draft = newJob(); period = 'today';
+      K.toast(`تم الحفظ ${r.no}`);
+      K.go('#jobs');
+    });
+
+    drawParts();
+    suggest().catch(() => {});
+    refurb().catch(() => {});
+    await load();
+  };
+  K.views['job-new'] = K.views.jobs;
+
+  // ───────── one repair
+  const repair = async (main, j) => {
+    const [sales, pays, evs] = await Promise.all([
+      K.q(sb().from('sales').select('*').eq('job_id', j.id)),
+      K.q(sb().from('job_payments').select('*').eq('job_id', j.id).order('id')),
+      K.q(sb().from('job_events').select('*').eq('job_id', j.id).order('id'))]);
+    const sale = sales[0], dead = j.status === 'cancelled';
+    const [items, spays] = sale ? await Promise.all([
+      K.q(sb().from('sale_items').select('*').eq('sale_id', sale.id).order('id')),
+      K.q(sb().from('sale_payments').select('*').eq('sale_id', sale.id))]) : [[], []];
+    let profit = null, noCost = false;
+    if (K.isOwner() && !dead) {
+      const costs = items.length ? await K.q(sb().from('sale_item_costs').select('*').in('sale_item_id', items.map(i => i.id))) : [];
+      const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
+      noCost = items.some(i => Number(i.line_total) > 0 && !cm[i.id]);
+      profit = Number(j.labor) + (sale?.status === 'done' ? items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) : 0);
+    }
+    const total = Number(j.labor) + Number(sale?.total || 0);
+    const methods = [...new Set([...pays, ...spays].map(p => K.METHODS[p.method]))].join(' + ');
+    const body = `<div class="receipt">${K.receiptHead()}<hr>
+      <div class="c"><b>فاتورة صيانة</b> — <span class="num">${esc(j.no)}</span><br><span class="small">${K.dt(j.created_at)}</span></div><hr>
+      <div>الاسكوتر: ${esc(j.device)}</div><div>العطل: ${esc(j.problem)}</div><hr>
+      <table>${items.map(i => `<tr><td>${esc(i.name)}${i.qty > 1 ? ` × <span class="num">${i.qty}</span>` : ''}</td><td class="r num">${money(i.line_total)}</td></tr>`).join('')}
+        ${Number(j.labor) ? `<tr><td>المصنعية</td><td class="r num">${money(j.labor)}</td></tr>` : ''}
+        <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(total)} ر.س</b></td></tr></table>
+      ${methods ? `<div class="small">الدفع: ${methods}</div>` : ''}
+      ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}</div>`;
+    const why = evs.filter(e => e.status === 'cancelled').pop();
+    main.innerHTML = `<div class="head"><div><h1>${esc(j.device)}</h1>
+      <div class="muted"><span class="num">${esc(j.no)}</span> · ${K.dt(j.created_at)} · ${esc(K.who(j.created_by))}${dead ? ' · <span class="badge b-red">ملغاة</span>' : ''}</div></div>
+      <a class="btn pri" href="#jobs">${K.I.plus} صيانة جديدة</a></div>
+      ${dead ? `<div class="card" style="margin-bottom:14px;border-color:var(--red)">أُلغيت ${K.dt(why?.created_at)}${why?.note ? ' — ' + esc(why.note) : ''}.${items.some(i => i.product_id) ? ' القطع رجعت للمخزون.' : ''}</div>` : ''}
+      <div class="split"><div>${body}</div>
+        <div class="card stack"><button class="btn" id="pr">${K.I.print} طباعة</button>
+          ${sale ? `<a class="btn" href="#receipt/${sale.id}">فاتورة القطع في المبيعات <span class="num">${esc(sale.no)}</span></a>` : ''}
+          ${profit != null ? `<div class="between"><span class="muted">الربح</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>
+            ${noCost ? '<div class="small" style="color:var(--amber)">في قطع بدون تكلفة مسجلة، فسعرها محسوب كله ربح.</div>' : ''}` : ''}
+          ${K.isOwner() && !dead ? '<button class="btn danger" id="void">إلغاء الصيانة</button>' : ''}</div></div>`;
+    main.querySelector('#pr').onclick = () => K.print(body);
+    const v = main.querySelector('#void');
+    if (v) v.onclick = async () => {
+      const reason = await K.ask('إلغاء الصيانة وفاتورة القطع وإرجاع القطع للمخزون؟', { ok: 'إلغاء الصيانة', danger: true, input: 'السبب' });
+      if (reason === null) return;
+      await K.busy(v, async () => { await K.rpc('void_repair', { p_id: j.id, p_reason: reason }); K.toast('أُلغيت الصيانة'); await K.loadProducts(); K.render(); });
+    };
   };
 
-  const waText = (j, remaining) => {
-    const shop = K.settings.shop_name || 'كيان مكس';
-    const base = { received: `تم استلام اسكوترك (${j.device}) برقم ${j.no}. سنبلغك بعد الفحص.`,
-      waiting_approval: `تم فحص اسكوترك (${j.device}) رقم ${j.no}.${j.estimate ? ` التكلفة المتوقعة ${money(j.estimate)} ر.س.` : ''} هل توافق على الإصلاح؟`,
-      waiting_parts: `اسكوترك (${j.device}) رقم ${j.no} بانتظار وصول قطع الغيار، وسنبلغك فور وصولها.`,
-      ready: `اسكوترك (${j.device}) رقم ${j.no} جاهز للاستلام.${remaining > 0 ? ` المبلغ المطلوب ${money(remaining)} ر.س.` : ''}`,
-      delivered: `شكراً لك، تم تسليم اسكوترك (${j.device}).${j.warranty_days ? ` ضمان الإصلاح ${j.warranty_days} يوماً.` : ''}`,
-      unrepairable: `نعتذر، اسكوترك (${j.device}) رقم ${j.no} غير قابل للإصلاح. يمكنك استلامه من المحل.` }[j.status]
-      || `تحديث اسكوترك (${j.device}) رقم ${j.no}: ${K.JOB[j.status][0]}.`;
-    return `${shop}\n${base}`;
-  };
-
-  K.views.job = async (main, id) => {
-    const [j, parts, pays, evs] = await Promise.all([
-      K.q(sb().from('jobs_view').select('*').eq('id', id).single()),
-      K.q(sb().from('job_parts').select('*').eq('job_id', id).order('id')),
-      K.q(sb().from('job_payments').select('*').eq('job_id', id).order('id')),
-      K.q(sb().from('job_events').select('*').eq('job_id', id).order('created_at'))]);
+  // ───────── refurbishing a used scooter from stock (opened from the trade-in page): parts are added to its cost
+  const refurbish = async (main, j) => {
+    const [parts, evs] = await Promise.all([
+      K.q(sb().from('job_parts').select('*').eq('job_id', j.id).order('id')),
+      K.q(sb().from('job_events').select('*').eq('job_id', j.id).order('created_at'))]);
     let cost = null;
-    if (K.isOwner() && parts.length) {
-      const c = await K.q(sb().from('job_part_costs').select('*').in('job_part_id', parts.map(p => p.id)));
+    if (K.isOwner()) {
+      const c = parts.length ? await K.q(sb().from('job_part_costs').select('*').in('job_part_id', parts.map(p => p.id))) : [];
       const cm = Object.fromEntries(c.map(x => [x.job_part_id, Number(x.unit_cost)]));
       cost = parts.reduce((a, p) => a + p.qty * (cm[p.id] || 0), 0);
-    } else if (K.isOwner()) cost = 0;
+    }
     const closed = ['delivered', 'cancelled'].includes(j.status);
-    const remaining = Math.round((Number(j.total) - Number(j.paid)) * 100) / 100;
-    const statuses = j.internal ? ['received', 'repairing', 'delivered', 'cancelled'] : Object.keys(K.JOB);
-
-    const receipt = final => `<div class="receipt">${K.receiptHead()}<hr>
-      <div class="c"><b>${final ? 'فاتورة صيانة' : 'إيصال استلام اسكوتر'}</b> — <span class="num">${esc(j.no)}</span><br><span class="small">${K.dt(final ? (j.delivered_at || new Date()) : j.created_at)}</span></div><hr>
-      <div>العميل: ${esc(j.customer_name)} ${j.customer_phone ? `<span class="num">${esc(j.customer_phone)}</span>` : ''}</div>
-      <div>الاسكوتر: ${esc(j.device)}${j.serial_no ? ` — <span class="num">${esc(j.serial_no)}</span>` : ''}</div>
-      ${final ? `<hr><table>${parts.map(p => `<tr><td>${esc(p.name)} × ${p.qty}</td><td class="r num">${money(p.qty * p.price)}</td></tr>`).join('')}
-        ${Number(j.labor) ? `<tr><td>أجرة الصيانة</td><td class="r num">${money(j.labor)}</td></tr>` : ''}
-        ${Number(j.discount) ? `<tr><td>خصم</td><td class="r num">− ${money(j.discount)}</td></tr>` : ''}
-        <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(j.total)} ر.س</b></td></tr>
-        <tr><td>المدفوع</td><td class="r num">${money(j.paid)}</td></tr></table>
-        ${j.warranty_days ? `<div>ضمان الإصلاح: <span class="num">${j.warranty_days}</span> يوماً</div>` : ''}`
-      : `<div>العطل: ${esc(j.problem)}</div>${j.accessories ? `<div>الملحقات: ${esc(j.accessories)}</div>` : ''}
-        ${j.condition_notes ? `<div>الحالة: ${esc(j.condition_notes)}</div>` : ''}
-        ${j.estimate ? `<div>التكلفة المتوقعة: <span class="num">${money(j.estimate)}</span> ر.س</div>` : ''}
-        ${j.expected_at ? `<div>موعد التسليم المتوقع: ${K.date(j.expected_at)}</div>` : ''}
-        <hr><div class="small">يرجى إحضار هذا الإيصال عند الاستلام.</div>`}
-      ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}</div>`;
-
     main.innerHTML = `<div class="head"><div><h1>${esc(j.device)}</h1>
-      <div class="muted"><span class="num">${esc(j.no)}</span> · ${j.internal ? 'تجديد اسكوتر مستعمل' : TYPES[j.job_type]} · استُلم ${K.dt(j.created_at)}</div></div>
-      <div class="row">${K.jobBadge(j.status)}${late(j) ? '<span class="badge b-red">متأخر</span>' : ''}</div></div>
+      <div class="muted"><span class="num">${esc(j.no)}</span> · تجديد اسكوتر مستعمل · ${K.dt(j.created_at)}</div></div>${K.jobBadge(j.status)}</div>
       <div class="card" style="margin-bottom:14px"><div class="field"><span>تغيير الحالة</span></div>
-        <div class="steps">${statuses.map(s => `<button class="chip ${s === j.status ? 'on' : ''}" data-s="${s}">${K.JOB[s][0]}</button>`).join('')}</div></div>
-      <div class="split"><div class="stack">
-        <div class="card stack">
-          ${j.internal ? '' : `<div class="between"><span class="muted">العميل</span><b>${esc(j.customer_name)}</b></div>
-          ${j.customer_phone ? `<div class="between"><span class="muted">الجوال</span><span class="row"><b class="num">${esc(j.customer_phone)}</b>
-            <a class="btn sm" target="_blank" rel="noopener" href="${esc(K.waLink(j.customer_phone, waText(j, remaining)))}">${K.I.wa} إرسال الحالة</a></span></div>` : ''}`}
-          ${j.serial_no ? `<div class="between"><span class="muted">الرقم التسلسلي</span><b class="num">${esc(j.serial_no)}</b></div>` : ''}
-          <div><span class="muted">العطل:</span> ${esc(j.problem)}</div>
-          ${j.accessories ? `<div><span class="muted">الملحقات:</span> ${esc(j.accessories)}</div>` : ''}
-          ${j.condition_notes ? `<div><span class="muted">الحالة عند الاستلام:</span> ${esc(j.condition_notes)}</div>` : ''}
-          <div class="photos" id="ph"></div>
-          <div class="row"><button class="btn sm" id="p1">${K.I.print} إيصال الاستلام</button>
-            ${j.internal ? '' : `<button class="btn sm" id="p2">${K.I.print} فاتورة الصيانة</button>`}
-            ${j.product_id ? `<a class="btn sm gold" href="#product/${j.product_id}">الاسكوتر في المخزون</a>` : ''}</div></div>
-        <div class="card"><h2>قطع الغيار المستخدمة</h2>
-          <div class="list">${parts.map(p => `<div class="item"><div class="grow"><div class="t">${esc(p.name)}</div>
-            <div class="s"><span class="num">${p.qty}</span> × ${money(p.price)}</div></div><b class="num">${money(p.qty * p.price)}</b>
+        <div class="steps">${['received', 'repairing', 'delivered', 'cancelled'].map(s => `<button class="chip ${s === j.status ? 'on' : ''}" data-s="${s}">${K.JOB[s][0]}</button>`).join('')}</div></div>
+      <div class="split"><div class="card"><h2>قطع الغيار المستخدمة</h2>
+          <div class="list">${parts.map(p => `<div class="item"><div class="grow"><div class="t">${esc(p.name)}</div></div><b class="num">× ${p.qty}</b>
             ${closed ? '' : `<button class="btn sm danger" data-rp="${p.id}">إرجاع</button>`}</div>`).join('') || '<div class="empty">لا قطع</div>'}</div>
           ${closed ? '' : `<div class="search" style="margin-top:10px">${K.I.search}<input id="pq" placeholder="أضف قطعة من المخزون" autocomplete="off"></div><div id="pr" class="results hide"></div>`}
-          ${j.internal ? '<p class="muted small">تكلفة القطع تُضاف لتكلفة الاسكوتر المستعمل.</p>' : ''}</div>
+          <p class="muted small">تكلفة القطع تُضاف لتكلفة الاسكوتر المستعمل.</p>
+          ${cost != null ? `<div class="between"><span class="muted">تكلفة القطع المضافة للاسكوتر</span><b>${sar(cost)}</b></div>` : ''}
+          ${j.product_id ? `<a class="btn sm gold" style="margin-top:10px" href="#product/${j.product_id}">الاسكوتر في المخزون</a>` : ''}</div>
         <div class="card"><h2>السجل</h2><div class="timeline">${evs.map(e => `<div class="ev">${e.status ? K.jobBadge(e.status) : ''} ${e.note ? esc(e.note) : ''}
           <div class="small muted">${K.dt(e.created_at)} · ${esc(K.who(e.created_by))}</div></div>`).join('')}</div>
-          <div class="row" style="margin-top:8px"><input id="note" placeholder="أضف ملاحظة" style="flex:1"><button class="btn" id="addNote">إضافة</button></div></div></div>
-      <div class="stack">${j.internal ? '' : `<div class="card stack"><h2>الحساب</h2>
-          <div class="grid g2"><label class="field"><span>أجرة الصيانة</span><input id="lb" inputmode="decimal" value="${Number(j.labor) || ''}" ${closed ? 'disabled' : ''}></label>
-            <label class="field"><span>خصم</span><input id="ds" inputmode="decimal" value="${Number(j.discount) || ''}" ${closed ? 'disabled' : ''}></label>
-            <label class="field"><span>التكلفة المتوقعة</span><input id="es" inputmode="decimal" value="${j.estimate || ''}" ${closed ? 'disabled' : ''}></label>
-            <label class="field"><span>ضمان الإصلاح (أيام)</span><input id="wd" inputmode="numeric" value="${j.warranty_days || ''}" ${closed ? 'disabled' : ''}></label>
-            <label class="field"><span>موعد التسليم</span><input id="ex" type="date" value="${j.expected_at || ''}" ${closed ? 'disabled' : ''}></label>
-            <label class="field"><span>نوع الصيانة</span><select id="tp" ${closed ? 'disabled' : ''}>${Object.entries(TYPES).map(([k, t]) => `<option value="${k}" ${k === j.job_type ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
-          ${closed ? '' : '<button class="btn" id="saveC">حفظ الحساب</button>'}
-          <div class="total-box"><span>القطع</span><span>${sar(j.parts_total)}</span></div>
-          <div class="total-box big"><span>الإجمالي</span><span>${sar(j.total)}</span></div>
-          <div class="total-box"><span>المدفوع</span><span>${sar(j.paid)}</span></div>
-          <div class="total-box"><span>${remaining >= 0 ? 'المتبقي' : 'زيادة'}</span><b style="color:${Math.abs(remaining) < 0.01 ? 'var(--green)' : 'var(--red)'}">${sar(Math.abs(remaining))}</b></div>
-          ${cost != null ? `<div class="total-box"><span>تكلفة القطع</span><span>${sar(cost)}</span></div>
-            <div class="total-box"><span>ربح العملية</span><b style="color:var(--green)">${sar(Number(j.total) - cost)}</b></div>` : ''}</div>
-        <div class="card stack"><h2>الدفعات</h2>
-          ${pays.map(p => `<div class="between"><span>${K.METHODS[p.method]} · <span class="small muted">${K.dt(p.created_at)}</span></span><b>${sar(p.amount)}</b></div>`).join('') || '<div class="muted small">لا دفعات بعد</div>'}
-          <div class="seg" id="pm">${['cash', 'card', 'tabby', 'tamara', 'transfer'].map((m, i) => `<button type="button" data-v="${m}" class="${i ? '' : 'on'}">${K.METHODS[m]}</button>`).join('')}</div>
-          <div class="row"><input id="pa" inputmode="decimal" placeholder="المبلغ" value="${remaining > 0 ? remaining : ''}" style="flex:1"><button class="btn pri" id="addPay">تسجيل دفعة</button></div></div>`}
-        ${cost != null && j.internal ? `<div class="card"><div class="between"><span class="muted">تكلفة القطع المضافة للاسكوتر</span><b>${sar(cost)}</b></div></div>` : ''}</div></div>`;
-
+          <div class="row" style="margin-top:8px"><input id="note" placeholder="أضف ملاحظة" style="flex:1"><button class="btn" id="addNote">إضافة</button></div></div></div>`;
     const $ = s => main.querySelector(s);
-    K.showPhotos($('#ph'), j.photos);
-    $('#p1').onclick = () => K.print(receipt(false));
-    if ($('#p2')) $('#p2').onclick = () => K.print(receipt(true));
-
-    main.querySelector('.steps').addEventListener('click', async e => {
+    $('.steps').addEventListener('click', async e => {
       const b = e.target.closest('[data-s]'); if (!b || b.dataset.s === j.status) return;
       const s = b.dataset.s;
-      if (s === 'delivered' && remaining > 0.009 && !(await K.ask(`متبقي ${K.sarT(remaining)} لم يُدفع. تسليم الاسكوتر رغم ذلك؟`, { ok: 'تسليم' }))) return;
-      if (['cancelled', 'unrepairable'].includes(s) && parts.length && !(await K.ask('القطع المضافة ستبقى مخصومة من المخزون. أرجعها أولاً إن لم تُستخدم. متابعة؟'))) return;
-      await K.busy(b, async () => {
-        await K.rpc('update_job', { p_id: j.id, p: { status: s } });
-        K.toast(`الحالة: ${K.JOB[s][0]}`);
-        K.render();
-      });
+      if (s === 'cancelled' && parts.length && !(await K.ask('القطع المضافة ستبقى مخصومة من المخزون. أرجعها أولاً إن لم تُستخدم. متابعة؟'))) return;
+      await K.busy(b, async () => { await K.rpc('update_job', { p_id: j.id, p: { status: s } }); K.toast(`الحالة: ${K.JOB[s][0]}`); K.render(); });
     });
     if ($('#pq')) K.productSearch($('#pq'), $('#pr'), async p => {
       const raw = await K.ask(`إضافة «${p.name}»`, { ok: 'إضافة', input: 'الكمية' });
       if (raw === null) return;
-      const qty = Math.max(1, Math.round(n(raw)) || 1);
       try {
-        await K.rpc('add_job_part', { p_job: j.id, p_product: p.id, p_qty: qty, p_price: Number(p.price) });
+        await K.rpc('add_job_part', { p_job: j.id, p_product: p.id, p_qty: Math.max(1, Math.round(n(raw)) || 1), p_price: Number(p.price) });
         K.loadProducts().catch(() => {}); K.render();
       } catch (err) { K.toast(K.errText(err), true); }
     }, { filter: p => p.condition === 'new' });
@@ -199,18 +233,10 @@
       const t = $('#note').value.trim(); if (!t) return;
       await K.rpc('update_job', { p_id: j.id, p: { event_note: t } }); K.render();
     });
-    if ($('#saveC')) $('#saveC').onclick = e => K.busy(e.currentTarget, async () => {
-      await K.rpc('update_job', { p_id: j.id, p: { labor: n($('#lb').value), discount: n($('#ds').value), estimate: n($('#es').value),
-        warranty_days: Math.round(n($('#wd').value)), expected_at: $('#ex').value, job_type: $('#tp').value } });
-      K.toast('حُفظ'); K.render();
-    });
-    if ($('#addPay')) {
-      const pm = K.seg(main, '#pm');
-      $('#addPay').onclick = e => K.busy(e.currentTarget, async () => {
-        const a = n($('#pa').value); if (!(a > 0)) throw new Error('اكتب المبلغ');
-        await K.rpc('add_job_payment', { p_job: j.id, p_method: pm(), p_amount: a });
-        K.toast('سُجلت الدفعة'); K.render();
-      });
-    }
+  };
+
+  K.views.job = async (main, id) => {
+    const j = await K.q(sb().from('jobs_view').select('*').eq('id', id).single());
+    await (j.internal ? refurbish : repair)(main, j);
   };
 })();
