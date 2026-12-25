@@ -222,9 +222,8 @@
       items.map(i => `• ${i.name} × ${i.qty} = ${money(i.line_total)}`).join('\n') +
       (Number(sale.discount) ? `\nالخصم: ${money(sale.discount)}` : '') + `\nالإجمالي: ${money(sale.total)} ر.س\nشكراً لزيارتكم`;
     main.innerHTML = `<div class="head"><div><h1>إيصال <span class="num">${esc(sale.no)}</span></h1>
-      <div class="muted">${sale.job_id ? 'قطع صيانة · ' : ''}${K.esc(K.who(sale.created_by))}${sale.status === 'void' ? ' · <span class="badge b-red">ملغاة</span>' : ''}</div></div>
+      <div class="muted">${sale.job_id ? 'قطع صيانة · ' : ''}${K.esc(K.who(sale.created_by))}</div></div>
       <div class="row"><a class="btn pri" href="#sale">${K.I.plus} بيع جديد</a></div></div>
-      ${sale.status === 'void' ? `<div class="card" style="margin-bottom:14px;border-color:var(--red)">أُلغيت ${K.dt(sale.voided_at)}${sale.void_reason ? ' — ' + esc(sale.void_reason) : ''}. المخزون رجع.</div>` : ''}
       <div class="split"><div>${body}</div>
         <div class="card stack"><div class="row"><button class="btn" id="pr">${K.I.print} طباعة</button>
           ${sale.customer_phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(K.waLink(sale.customer_phone, waText))}">${K.I.wa} واتساب</a>` : ''}</div>
@@ -234,13 +233,12 @@
           ${sale.notes ? `<div><span class="muted">ملاحظة:</span> ${esc(sale.notes)}</div>` : ''}
           ${tr ? `<a class="btn gold" href="#tradein/${tr.id}">الاسكوتر المستعمل ${esc(tr.no)}</a>` : ''}
           ${sale.job_id ? `<a class="btn" href="#job/${sale.job_id}">${K.I.jobs} عملية الصيانة</a>` : ''}
-          ${K.isOwner() && sale.status === 'done' && !sale.job_id ? '<button class="btn danger" id="void">إلغاء الفاتورة</button>' : ''}</div></div>`;
+          ${K.isOwner() && !sale.job_id ? '<button class="btn danger" id="void">حذف الفاتورة</button>' : ''}</div></div>`;
     main.querySelector('#pr').onclick = () => K.print(body);
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      const reason = await K.ask('إلغاء الفاتورة وإرجاع المنتجات للمخزون؟', { ok: 'إلغاء الفاتورة', danger: true, input: 'السبب' });
-      if (reason === null) return;
-      await K.busy(v, async () => { await K.rpc('void_sale', { p_id: sale.id, p_reason: reason }); K.toast('أُلغيت الفاتورة'); await K.loadProducts(); K.render(); });
+      if (!(await K.ask('حذف الفاتورة وإرجاع المنتجات للمخزون؟', { ok: 'حذف', danger: true }))) return;
+      await K.busy(v, async () => { await K.rpc('void_sale', { p_id: sale.id, p_reason: '' }); K.toast('حُذفت الفاتورة'); await K.loadProducts(); K.goneTo('#log'); });
     };
   };
 })();

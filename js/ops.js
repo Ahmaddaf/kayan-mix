@@ -31,7 +31,7 @@
       <div class="card" style="margin-top:14px"><h2>آخر المشتريات</h2><div class="list">
         ${recent.map(r => `<a class="item" href="#purchase/${r.id}"><span class="ico purchase">ش</span><div class="grow">
           <div class="t">${esc(r.supplier || 'مورد')}</div><div class="s"><span class="num">${esc(r.no)}</span> · ${K.dt(r.created_at)} · ${K.METHODS[r.pay_method]}</div></div>
-          <div style="text-align:end"><div class="amt">${sar(r.total)}</div>${r.status === 'void' ? '<span class="badge b-red">ملغاة</span>' : ''}</div></a>`).join('') || '<div class="empty">لا مشتريات بعد</div>'}</div></div>`;
+          <div style="text-align:end"><div class="amt">${sar(r.total)}</div></div></a>`).join('') || '<div class="empty">لا مشتريات بعد</div>'}</div></div>`;
     const $ = s => main.querySelector(s);
     const ph = K.photoPicker($('#ph'));
     const getPm = K.seg(main, '#pm');
@@ -94,7 +94,6 @@
     main.innerHTML = `<div class="head"><div><h1>شراء <span class="num">${esc(p.no)}</span></h1>
       <div class="muted">${esc(p.supplier || 'مورد')} · ${K.dt(p.created_at)} · ${esc(K.who(p.created_by))}</div></div>
       <a class="btn pri" href="#purchase">${K.I.plus} فاتورة جديدة</a></div>
-      ${p.status === 'void' ? `<div class="card" style="margin-bottom:14px;border-color:var(--red)">ملغاة${p.void_reason ? ' — ' + esc(p.void_reason) : ''}. الكميات خُصمت من المخزون.</div>` : ''}
       <div class="split"><div class="card"><div class="scroll"><table class="tbl"><thead><tr><th>المنتج</th><th class="r">الكمية</th><th class="r">سعر الوحدة</th><th class="r">التكلفة مع المصاريف</th><th class="r">الإجمالي</th></tr></thead>
         <tbody>${items.map(i => `<tr><td>${esc(i.name)}</td><td class="r num">${i.qty}</td><td class="r num">${money(i.unit_cost)}</td>
         <td class="r num">${money(i.landed_cost)}</td><td class="r num">${money(i.line_total)}</td></tr>`).join('')}</tbody></table></div>
@@ -104,13 +103,12 @@
       <div class="card stack"><div class="between"><span class="muted">طريقة الدفع</span><b>${K.METHODS[p.pay_method]}</b></div>
         ${p.invoice_ref ? `<div class="between"><span class="muted">رقم فاتورة المورد</span><b class="num">${esc(p.invoice_ref)}</b></div>` : ''}
         ${p.notes ? `<div>${esc(p.notes)}</div>` : ''}<div class="photos" id="ph"></div>
-        ${K.isOwner() && p.status === 'done' ? '<button class="btn danger" id="void">إلغاء الفاتورة</button>' : ''}</div></div>`;
+        ${K.isOwner() ? '<button class="btn danger" id="void">حذف الفاتورة</button>' : ''}</div></div>`;
     K.showPhotos(main.querySelector('#ph'), p.photos);
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      const r = await K.ask('إلغاء فاتورة الشراء وخصم كمياتها من المخزون؟', { ok: 'إلغاء', danger: true, input: 'السبب' });
-      if (r === null) return;
-      await K.busy(v, async () => { await K.rpc('void_purchase', { p_id: p.id, p_reason: r }); await K.loadProducts(); K.render(); });
+      if (!(await K.ask('حذف فاتورة الشراء وخصم كمياتها من المخزون؟', { ok: 'حذف', danger: true }))) return;
+      await K.busy(v, async () => { await K.rpc('void_purchase', { p_id: p.id, p_reason: '' }); K.toast('حُذفت الفاتورة'); await K.loadProducts(); K.goneTo('#purchase'); });
     };
   };
 
@@ -142,7 +140,7 @@
       <div class="card" style="margin-top:14px"><h2>آخر الاستبدالات والمستعمل</h2><div class="list">
         ${recent.map(t => `<a class="item" href="#tradein/${t.id}"><span class="ico tradein">س</span><div class="grow">
           <div class="t">${esc(t.device)}</div><div class="s"><span class="num">${esc(t.no)}</span> · ${t.kind === 'exchange' ? 'استبدال' : 'شراء مستعمل'} · ${esc(t.seller_name)} · ${K.dt(t.created_at)}</div></div>
-          <div style="text-align:end"><div class="amt">${sar(t.value)}</div>${t.status === 'void' ? '<span class="badge b-red">ملغاة</span>' : ''}</div></a>`).join('') || '<div class="empty">لا عمليات بعد</div>'}</div></div>`;
+          <div style="text-align:end"><div class="amt">${sar(t.value)}</div></div></a>`).join('') || '<div class="empty">لا عمليات بعد</div>'}</div></div>`;
     const $ = s => main.querySelector(s);
     const chk = K.checklist($('#chk')), ph = K.photoPicker($('#ph')), pm = K.seg(main, '#pm');
     $('#save').onclick = e => K.busy(e.currentTarget, async () => {
@@ -168,7 +166,7 @@
       t.product_id ? K.q(sb().from('jobs').select('id,no,status').eq('product_id', t.product_id)) : [],
       K.isOwner() && t.product_id ? K.q(sb().from('product_costs').select('cost').eq('product_id', t.product_id).maybeSingle()) : null]);
     const s = sold[0];
-    const state = t.status === 'void' ? '<span class="badge b-red">ملغاة</span>' : s ? '<span class="badge b-done">بيع</span>'
+    const state = s ? '<span class="badge b-done">بيع</span>'
       : prod?.qty > 0 ? '<span class="badge b-green">في المخزون</span>' : '<span class="badge b-gray">غير متوفر</span>';
     main.innerHTML = `<div class="head"><div><h1>${esc(t.device)}</h1>
       <div class="muted"><span class="num">${esc(t.no)}</span> · ${t.kind === 'exchange' ? 'استبدال' : 'شراء مستعمل'} · ${K.dt(t.created_at)} · ${esc(K.who(t.created_by))}</div></div>${state}</div>
@@ -188,8 +186,8 @@
           ${cost ? `<div class="between"><span class="muted">ربح الاسكوتر</span><b style="color:var(--green)">${sar(s.price - cost.cost)}</b></div>` : ''}` : ''}
         ${t.sale_id ? `<a class="btn" href="#receipt/${t.sale_id}">فاتورة البيع المرتبطة</a>` : ''}
         ${jobs.map(j => `<a class="btn" href="#job/${j.id}">أمر تجديد ${esc(j.no)} ${K.jobBadge(j.status)}</a>`).join('')}
-        ${t.status === 'done' && prod && prod.qty > 0 && !jobs.some(j => !['delivered', 'cancelled'].includes(j.status)) ? '<button class="btn gold" id="ref">فتح أمر تجديد (قطع تُضاف لتكلفته)</button>' : ''}
-        ${K.isOwner() && t.status === 'done' && t.kind === 'purchase' ? '<button class="btn danger" id="void">إلغاء العملية</button>' : ''}</div></div>`;
+        ${prod && prod.qty > 0 && !jobs.some(j => j.status !== 'delivered') ? '<button class="btn gold" id="ref">فتح أمر تجديد (قطع تُضاف لتكلفته)</button>' : ''}
+        ${K.isOwner() && t.kind === 'purchase' ? '<button class="btn danger" id="void">حذف العملية</button>' : ''}</div></div>`;
     K.showPhotos(main.querySelector('#ph'), t.photos);
     const rf = main.querySelector('#ref');
     if (rf) rf.onclick = () => K.busy(rf, async () => {
@@ -199,9 +197,8 @@
     });
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      const r = await K.ask('إلغاء شراء الاسكوتر المستعمل؟', { ok: 'إلغاء', danger: true, input: 'السبب' });
-      if (r === null) return;
-      await K.busy(v, async () => { await K.rpc('void_tradein', { p_id: t.id, p_reason: r }); await K.loadProducts(); K.render(); });
+      if (!(await K.ask('حذف شراء الاسكوتر المستعمل؟', { ok: 'حذف', danger: true }))) return;
+      await K.busy(v, async () => { await K.rpc('void_tradein', { p_id: t.id, p_reason: '' }); K.toast('حُذفت العملية'); await K.loadProducts(); K.goneTo('#tradein'); });
     };
   };
 })();

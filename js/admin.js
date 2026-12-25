@@ -102,7 +102,7 @@
         .order('created_at', { ascending: false }).limit(500);
       if (kind !== 'all') q = q.eq('kind', kind);
       const rows = await K.q(q);
-      const total = rows.filter(r => !['void', 'cancelled'].includes(r.status) && r.amount != null).reduce((a, r) => a + Number(r.amount), 0);
+      const total = rows.filter(r => r.amount != null).reduce((a, r) => a + Number(r.amount), 0);
       main.querySelector('#sum').innerHTML = `<span class="num">${rows.length}</span> عملية${kind !== 'all' ? ` · ${kind === 'job' ? 'المصنعية' : 'المجموع'} ${sar(total)}` : ''}`;
       main.querySelector('#list').innerHTML = rows.map(K.actItem).join('') || '<div class="empty">لا عمليات في هذه الفترة</div>';
     };
@@ -206,28 +206,27 @@
     const dt = d => d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh' }) : '';
     const num = v => v == null ? '' : Number(v);
     const feeOf = id => pays.filter(p => p.sale_id === id).reduce((a, p) => a + Number(p.fee || 0), 0);
-    const profitOf = s => s.status === 'void' ? 0 : items.filter(i => i.sale_id === s.id).reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) - Number(s.discount) - feeOf(s.id);
+    const profitOf = s => items.filter(i => i.sale_id === s.id).reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) - Number(s.discount) - feeOf(s.id);
     const pm = id => pays.filter(p => p.sale_id === id).map(p => `${K.METHODS[p.method]} ${p.amount}`).join(' + ');
     const sheets = {
       'المبيعات': sales.map(s => ({ 'الرقم': s.no, 'التاريخ': dt(s.created_at), 'العميل': s.customer_name || '', 'الجوال': s.customer_phone || '',
-        'المجموع': num(s.subtotal), 'الخصم': num(s.discount), 'الإجمالي': num(s.total), 'الدفع': pm(s.id), 'عمولة تابي وتمارا': feeOf(s.id), 'الصافي بعد العمولة': Number(s.total) - feeOf(s.id), 'الربح': profitOf(s), 'الحالة': s.status === 'void' ? 'ملغاة' : 'مكتملة', 'قطع صيانة': jNo[s.job_id] || '', 'الموظف': K.who(s.created_by) })),
+        'المجموع': num(s.subtotal), 'الخصم': num(s.discount), 'الإجمالي': num(s.total), 'الدفع': pm(s.id), 'عمولة تابي وتمارا': feeOf(s.id), 'الصافي بعد العمولة': Number(s.total) - feeOf(s.id), 'الربح': profitOf(s), 'قطع صيانة': jNo[s.job_id] || '', 'الموظف': K.who(s.created_by) })),
       'أصناف المبيعات': items.map(i => ({ 'الفاتورة': sNo[i.sale_id]?.no, 'التاريخ': dt(sNo[i.sale_id]?.created_at), 'المنتج': i.name, 'الكمية': i.qty, 'السعر': num(i.price),
-        'الإجمالي': num(i.line_total), 'الرقم التسلسلي': i.serial_no || '', 'تكلفة الوحدة': num(cm[i.id] ?? 0), 'الربح قبل الخصم والعمولة': Number(i.line_total) - i.qty * (cm[i.id] || 0),
-        'الحالة': sNo[i.sale_id]?.status === 'void' ? 'ملغاة' : '' })),
+        'الإجمالي': num(i.line_total), 'الرقم التسلسلي': i.serial_no || '', 'تكلفة الوحدة': num(cm[i.id] ?? 0), 'الربح قبل الخصم والعمولة': Number(i.line_total) - i.qty * (cm[i.id] || 0) })),
       'المشتريات': purchases.map(p => ({ 'الرقم': p.no, 'التاريخ': dt(p.created_at), 'المورد': p.supplier || '', 'فاتورة المورد': p.invoice_ref || '',
-        'المنتجات': num(p.items_total), 'مصاريف': num(p.extra), 'الإجمالي': num(p.total), 'الدفع': K.METHODS[p.pay_method], 'الحالة': p.status === 'void' ? 'ملغاة' : 'مكتملة' })),
+        'المنتجات': num(p.items_total), 'مصاريف': num(p.extra), 'الإجمالي': num(p.total), 'الدفع': K.METHODS[p.pay_method] })),
       'أصناف المشتريات': pitems.map(i => ({ 'الفاتورة': pNo[i.purchase_id], 'المنتج': i.name, 'الكمية': i.qty, 'سعر الوحدة': num(i.unit_cost), 'التكلفة مع المصاريف': num(i.landed_cost), 'الإجمالي': num(i.line_total) })),
       'الاستبدال والمستعمل': tradeins.map(t => ({ 'الرقم': t.no, 'التاريخ': dt(t.created_at), 'النوع': t.kind === 'exchange' ? 'استبدال' : 'شراء مستعمل', 'الاسكوتر': t.device,
         'الرقم التسلسلي': t.serial_no || '', 'البائع': t.seller_name, 'الجوال': t.seller_phone || '', 'الهوية': t.seller_id_no || '', 'القيمة': num(t.value),
-        'سعر البيع المتوقع': num(t.resale_price), 'الحالة': t.status === 'void' ? 'ملغاة' : 'مكتملة' })),
+        'سعر البيع المتوقع': num(t.resale_price) })),
       'الصيانة': jobs.map(j => { const sl = jSale[j.id], parts = sl ? Number(sl.total) : num(j.parts_total);
         return { 'الرقم': j.no, 'التاريخ': dt(j.created_at), 'الاسكوتر': j.device, 'العطل': j.problem, 'المصنعية': num(j.labor),
           'قطع الغيار (ضمن المبيعات)': parts, 'فاتورة القطع': sl?.no || '', 'الإجمالي': Number(j.labor) + Number(parts || 0),
           'الدفع': [...new Set([...jpays.filter(p => p.job_id === j.id), ...pays.filter(p => sl && p.sale_id === sl.id)].map(p => K.METHODS[p.method]))].join(' + '),
           'عمولة المصنعية': jpays.filter(p => p.job_id === j.id).reduce((a, p) => a + Number(p.fee || 0), 0),
-          'النوع': j.internal ? 'تجديد مستعمل' : 'صيانة', 'الحالة': j.status === 'cancelled' ? 'ملغاة' : j.internal ? K.JOB[j.status][0] : 'مكتملة', 'الموظف': K.who(j.created_by) }; }),
+          'النوع': j.internal ? 'تجديد مستعمل' : 'صيانة', 'الحالة': j.internal ? K.JOB[j.status][0] : 'مكتملة', 'الموظف': K.who(j.created_by) }; }),
       'المصروفات': expenses.map(e => ({ 'الرقم': e.no, 'التاريخ': e.expense_date, 'يومي/شهري': e.kind === 'monthly' ? 'شهري' : 'يومي', 'الشهر': e.month ? e.month.slice(0, 7) : '', 'النوع': e.category, 'المبلغ': num(e.amount), 'الدفع': K.METHODS[e.pay_method],
-        'ملاحظة': e.note || '', 'الحالة': e.status === 'void' ? 'ملغى' : 'مكتمل', 'الموظف': K.who(e.created_by) })),
+        'ملاحظة': e.note || '', 'الموظف': K.who(e.created_by) })),
       'المخزون الحالي': K.products.map(p => ({ 'المنتج': p.name, 'القسم': p.category, 'الحالة': p.condition === 'used' ? 'مستعمل' : 'جديد', 'الباركود': p.barcode || '',
         'الكمية': p.qty, 'سعر البيع': num(p.price), 'التكلفة': num(K.costs[p.id] ?? 0), 'القيمة بالتكلفة': p.qty * (K.costs[p.id] || 0), 'نشط': p.active ? 'نعم' : 'لا' })),
       'حركة المخزون': moves.map(m => ({ 'التاريخ': dt(m.created_at), 'المنتج': K.product(m.product_id)?.name || m.product_id, 'الحركة': REASON[m.reason], 'الكمية': m.qty_change, 'ملاحظة': m.note || '', 'الموظف': K.who(m.created_by) }))

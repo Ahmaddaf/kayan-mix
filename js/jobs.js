@@ -82,19 +82,18 @@
       const r = K.range(period);
       const rows = await K.q(sb().from('jobs_view').select('*').eq('internal', false)
         .gte('created_at', r.from.toISOString()).lt('created_at', r.to.toISOString()).order('created_at', { ascending: false }).limit(1000));
-      const sales = rows.length ? await K.q(sb().from('sales').select('job_id,total,status').not('job_id', 'is', null)
+      const sales = rows.length ? await K.q(sb().from('sales').select('job_id,total').not('job_id', 'is', null)
         .gte('created_at', r.from.toISOString()).lt('created_at', r.to.toISOString()).limit(1000)) : [];
       if (!alive()) return;
-      const pm = Object.fromEntries(sales.map(s => [s.job_id, s.status === 'done' ? Number(s.total) : 0]));
-      const ok = rows.filter(j => j.status !== 'cancelled');
-      const labor = ok.reduce((a, j) => a + Number(j.labor), 0), parts = ok.reduce((a, j) => a + (pm[j.id] || 0), 0);
-      $('#sum').innerHTML = `<div class="total-box"><span><span class="num">${ok.length}</span> صيانة · المصنعية</span><b>${sar(labor)}</b></div>
+      const pm = Object.fromEntries(sales.map(s => [s.job_id, Number(s.total)]));
+      const labor = rows.reduce((a, j) => a + Number(j.labor), 0), parts = rows.reduce((a, j) => a + (pm[j.id] || 0), 0);
+      $('#sum').innerHTML = `<div class="total-box"><span><span class="num">${rows.length}</span> صيانة · المصنعية</span><b>${sar(labor)}</b></div>
         <div class="total-box"><span>قطع الغيار <small class="muted">(ضمن المبيعات)</small></span><b>${sar(parts)}</b></div>`;
       $('#list').innerHTML = rows.map(j => `<a class="item" href="#job/${j.id}"><span class="ico job">ص</span>
         <div class="grow"><div class="t">${esc(j.device)}</div><div class="s">${esc(j.problem)}</div>
           <div class="s"><span class="num">${esc(j.no)}</span> · ${K.dt(j.created_at)}</div></div>
-        <div style="text-align:end">${j.status === 'cancelled' ? '<span class="badge b-red">ملغاة</span>' : `<div class="amt">${sar(j.labor)}</div>
-          ${pm[j.id] ? `<div class="small muted">قطع <span class="num">${money(pm[j.id])}</span></div>` : ''}`}</div></a>`).join('')
+        <div style="text-align:end"><div class="amt">${sar(j.labor)}</div>
+          ${pm[j.id] ? `<div class="small muted">قطع <span class="num">${money(pm[j.id])}</span></div>` : ''}</div></a>`).join('')
         || '<div class="empty">لا توجد صيانة في هذه الفترة</div>';
     };
     const suggest = async () => {
@@ -106,7 +105,7 @@
     };
     const refurb = async () => {
       const rows = await K.q(sb().from('jobs').select('id,no,device,status').eq('internal', true)
-        .not('status', 'in', '(delivered,cancelled)').order('created_at', { ascending: false }));
+        .neq('status', 'delivered').order('created_at', { ascending: false }));
       if (!alive() || !rows.length) return;
       $('#refurb').innerHTML = `<div class="card" style="margin-top:14px"><h2>تجديد اسكوترات مستعملة</h2><div class="list">${rows.map(j =>
         `<a class="item" href="#job/${j.id}"><div class="grow t">${esc(j.device)}</div>${K.jobBadge(j.status)}</a>`).join('')}</div></div>`;
@@ -141,21 +140,20 @@
 
   // ───────── one repair
   const repair = async (main, j) => {
-    const [sales, pays, evs] = await Promise.all([
+    const [sales, pays] = await Promise.all([
       K.q(sb().from('sales').select('*').eq('job_id', j.id)),
-      K.q(sb().from('job_payments').select('*').eq('job_id', j.id).order('id')),
-      K.q(sb().from('job_events').select('*').eq('job_id', j.id).order('id'))]);
-    const sale = sales[0], dead = j.status === 'cancelled';
+      K.q(sb().from('job_payments').select('*').eq('job_id', j.id).order('id'))]);
+    const sale = sales[0];
     const [items, spays] = sale ? await Promise.all([
       K.q(sb().from('sale_items').select('*').eq('sale_id', sale.id).order('id')),
       K.q(sb().from('sale_payments').select('*').eq('sale_id', sale.id))]) : [[], []];
     const fee = [...pays, ...spays].reduce((a, p) => a + Number(p.fee || 0), 0);
     let profit = null, noCost = false;
-    if (K.isOwner() && !dead) {
+    if (K.isOwner()) {
       const costs = items.length ? await K.q(sb().from('sale_item_costs').select('*').in('sale_item_id', items.map(i => i.id))) : [];
       const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
       noCost = items.some(i => Number(i.line_total) > 0 && !cm[i.id]);
-      profit = Number(j.labor) - fee + (sale?.status === 'done' ? items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) : 0);
+      profit = Number(j.labor) - fee + items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0);
     }
     const total = Number(j.labor) + Number(sale?.total || 0);
     const methods = [...new Set([...pays, ...spays].map(p => K.METHODS[p.method]))].join(' + ');
@@ -167,11 +165,9 @@
         <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(total)} ر.س</b></td></tr></table>
       ${methods ? `<div class="small">الدفع: ${methods}</div>` : ''}
       ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}</div>`;
-    const why = evs.filter(e => e.status === 'cancelled').pop();
     main.innerHTML = `<div class="head"><div><h1>${esc(j.device)}</h1>
-      <div class="muted"><span class="num">${esc(j.no)}</span> · ${K.dt(j.created_at)} · ${esc(K.who(j.created_by))}${dead ? ' · <span class="badge b-red">ملغاة</span>' : ''}</div></div>
+      <div class="muted"><span class="num">${esc(j.no)}</span> · ${K.dt(j.created_at)} · ${esc(K.who(j.created_by))}</div></div>
       <a class="btn pri" href="#jobs">${K.I.plus} صيانة جديدة</a></div>
-      ${dead ? `<div class="card" style="margin-bottom:14px;border-color:var(--red)">أُلغيت ${K.dt(why?.created_at)}${why?.note ? ' — ' + esc(why.note) : ''}.${items.some(i => i.product_id) ? ' القطع رجعت للمخزون.' : ''}</div>` : ''}
       <div class="split"><div>${body}</div>
         <div class="card stack"><button class="btn" id="pr">${K.I.print} طباعة</button>
           ${sale ? `<a class="btn" href="#receipt/${sale.id}">فاتورة القطع في المبيعات <span class="num">${esc(sale.no)}</span></a>` : ''}
@@ -179,13 +175,12 @@
             <div class="between"><span class="muted">الصافي للمحل</span><b>${sar(total - fee)}</b></div>` : ''}
           ${profit != null ? `<div class="between"><span class="muted">الربح</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>
             ${noCost ? '<div class="small" style="color:var(--amber)">في قطع بدون تكلفة مسجلة، فسعرها محسوب كله ربح.</div>' : ''}` : ''}
-          ${K.isOwner() && !dead ? '<button class="btn danger" id="void">إلغاء الصيانة</button>' : ''}</div></div>`;
+          ${K.isOwner() ? '<button class="btn danger" id="void">حذف الصيانة</button>' : ''}</div></div>`;
     main.querySelector('#pr').onclick = () => K.print(body);
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      const reason = await K.ask('إلغاء الصيانة وفاتورة القطع وإرجاع القطع للمخزون؟', { ok: 'إلغاء الصيانة', danger: true, input: 'السبب' });
-      if (reason === null) return;
-      await K.busy(v, async () => { await K.rpc('void_repair', { p_id: j.id, p_reason: reason }); K.toast('أُلغيت الصيانة'); await K.loadProducts(); K.render(); });
+      if (!(await K.ask('حذف الصيانة وفاتورة القطع وإرجاع القطع للمخزون؟', { ok: 'حذف', danger: true }))) return;
+      await K.busy(v, async () => { await K.rpc('void_repair', { p_id: j.id, p_reason: '' }); K.toast('حُذفت الصيانة'); await K.loadProducts(); K.goneTo('#jobs'); });
     };
   };
 
@@ -200,11 +195,12 @@
       const cm = Object.fromEntries(c.map(x => [x.job_part_id, Number(x.unit_cost)]));
       cost = parts.reduce((a, p) => a + p.qty * (cm[p.id] || 0), 0);
     }
-    const closed = ['delivered', 'cancelled'].includes(j.status);
+    const closed = j.status === 'delivered';
     main.innerHTML = `<div class="head"><div><h1>${esc(j.device)}</h1>
       <div class="muted"><span class="num">${esc(j.no)}</span> · تجديد اسكوتر مستعمل · ${K.dt(j.created_at)}</div></div>${K.jobBadge(j.status)}</div>
       <div class="card" style="margin-bottom:14px"><div class="field"><span>تغيير الحالة</span></div>
-        <div class="steps">${['received', 'repairing', 'delivered', 'cancelled'].map(s => `<button class="chip ${s === j.status ? 'on' : ''}" data-s="${s}">${K.JOB[s][0]}</button>`).join('')}</div></div>
+        <div class="steps">${['received', 'repairing', 'delivered'].map(s => `<button class="chip ${s === j.status ? 'on' : ''}" data-s="${s}">${K.JOB[s][0]}</button>`).join('')}
+          <button class="btn sm danger" id="del">حذف</button></div></div>
       <div class="split"><div class="card"><h2>قطع الغيار المستخدمة</h2>
           <div class="list">${parts.map(p => `<div class="item"><div class="grow"><div class="t">${esc(p.name)}</div></div><b class="num">× ${p.qty}</b>
             ${closed ? '' : `<button class="btn sm danger" data-rp="${p.id}">إرجاع</button>`}</div>`).join('') || '<div class="empty">لا قطع</div>'}</div>
@@ -219,9 +215,13 @@
     $('.steps').addEventListener('click', async e => {
       const b = e.target.closest('[data-s]'); if (!b || b.dataset.s === j.status) return;
       const s = b.dataset.s;
-      if (s === 'cancelled' && parts.length && !(await K.ask('القطع المضافة ستبقى مخصومة من المخزون. أرجعها أولاً إن لم تُستخدم. متابعة؟'))) return;
       await K.busy(b, async () => { await K.rpc('update_job', { p_id: j.id, p: { status: s } }); K.toast(`الحالة: ${K.JOB[s][0]}`); K.render(); });
     });
+    $('#del').onclick = async e => {
+      const b = e.currentTarget;
+      if (!(await K.ask(parts.length ? 'القطع المضافة ستبقى مخصومة من المخزون. أرجعها أولاً إن لم تُستخدم. حذف أمر التجديد؟' : 'حذف أمر التجديد؟', { ok: 'حذف', danger: true }))) return;
+      await K.busy(b, async () => { await K.rpc('update_job', { p_id: j.id, p: { status: 'cancelled' } }); K.toast('حُذف أمر التجديد'); K.goneTo('#jobs'); });
+    };
     if ($('#pq')) K.productSearch($('#pq'), $('#pr'), async p => {
       const raw = await K.ask(`إضافة «${p.name}»`, { ok: 'إضافة', input: 'الكمية' });
       if (raw === null) return;

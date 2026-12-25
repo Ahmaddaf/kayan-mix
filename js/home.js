@@ -15,11 +15,10 @@
   K.actLink = a => ({ sale: `#receipt/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}`, expense: `#expense/${a.id}` })[a.kind];
   K.actItem = a => {
     const [label, ch] = K.KIND[a.kind];
-    const st = a.kind === 'job' ? (a.status === 'cancelled' ? '<span class="badge b-red">ملغاة</span>' : '') : a.status === 'void' ? '<span class="badge b-red">ملغاة</span>' : '';
     return `<a class="item" href="${K.actLink(a)}"><span class="ico ${a.kind}">${ch}</span>
       <div class="grow"><div class="t">${esc(a.title)}</div>
       <div class="s"><span class="num">${esc(a.no)}</span> · ${label} · ${K.dt(a.created_at)}${K.who(a.created_by) ? ' · ' + esc(K.who(a.created_by)) : ''}</div></div>
-      <div style="text-align:end">${a.amount != null ? `<div class="amt">${sar(a.amount)}</div>` : ''}${st}</div></a>`;
+      <div style="text-align:end">${a.amount != null ? `<div class="amt">${sar(a.amount)}</div>` : ''}</div></a>`;
   };
 
   const bars = (obj, order, fees = {}) => {
@@ -71,15 +70,15 @@
       const r = K.range(period);
       const [d, act, pr] = await Promise.all([
         K.rpc('dashboard', { p_from: r.from.toISOString(), p_to: r.to.toISOString() }),
-        K.q(K.sb.from('activity').select('*').order('created_at', { ascending: false }).limit(12)),
+        K.q(K.sb.from('activity').select('*').neq('kind', 'expense').order('created_at', { ascending: false }).limit(12)),
         owner ? K.rpc('profit_summary', {}) : null]);
       if (!alive()) return;
-      const s = d.sales, j = d.jobs, t = d.tradeins, p = d.purchases, st = d.stock, ex = d.expenses || { total: 0, daily: 0, monthly: null, by_category: [] };
+      const s = d.sales, j = d.jobs, t = d.tradeins, p = d.purchases, st = d.stock;
       const margin = s.total > 0 && s.profit != null ? Math.round(s.profit / (s.total) * 100) : null;
       main.querySelector('#dash').innerHTML = `
-      ${pr ? `<div class="card" style="margin-bottom:14px"><div class="between"><h2 style="margin:0">صافي الربح</h2><a href="#reports" class="small">التقرير الكامل</a></div>
-        <div class="pcards">${[['week', '7 أيام'], ['month', 'هذا الشهر'], ['quarter', 'هذا الربع'], ['all', 'تراكمي']].map(([k, t]) =>
-          `<a href="#reports/${k}"><span>${t}</span><b style="color:${pr[k] >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(pr[k])}</b></a>`).join('')}</div></div>` : ''}
+      ${pr ? `<div class="card" style="margin-bottom:14px"><div class="between"><h2 style="margin:0">الربح</h2><a href="#reports" class="small">التقرير الكامل</a></div>
+        <div class="pcards">${[['today', 'اليوم'], ['week', '7 أيام'], ['month', 'هذا الشهر'], ['quarter', 'هذا الربع'], ['all', 'تراكمي']].map(([k, t]) =>
+          `<a href="#reports/${k === 'today' ? 'day' : k}"><span>${t}</span><b style="color:${pr[k] >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(pr[k])}</b></a>`).join('')}</div></div>` : ''}
       <div class="grid g4">
         <a class="card kpi main" href="#log"><span class="lbl">المبيعات</span><span class="val">${sar(s.total)}</span>
           <span class="sub"><span class="num">${s.count}</span> فاتورة${owner && s.profit != null ? ` · ربح <b class="num">${money(s.profit)}</b>${margin != null ? ` (<span class="num">${margin}%</span>)` : ''}` : ''}</span></a>
@@ -89,14 +88,6 @@
           <span class="sub"><span class="num">${t.exchange}</span> استبدال · <span class="num">${t.purchase}</span> شراء مستعمل</span></a>
         <a class="card kpi" href="#purchase"><span class="lbl">المشتريات</span><span class="val">${sar(p.total)}</span>
           <span class="sub"><span class="num">${p.count}</span> فاتورة${p.credit > 0 ? ` · آجل <span class="num">${money(p.credit)}</span>` : ''}</span></a>
-      </div>
-      <div class="grid ${owner ? 'g2' : ''}" style="margin-top:14px">
-        <a class="card kpi" href="#expenses${owner && ex.pending_count > 0 ? '/monthly' : ''}"><span class="lbl">المصروفات</span><span class="val">${sar(ex.total)}</span>
-          <span class="sub">${owner && ex.monthly != null ? `يومية <span class="num">${money(ex.daily)}</span> · حصة الشهرية <span class="num">${money(ex.monthly)}</span>` : 'المصروفات اليومية'}</span>
-          ${owner && ex.pending_count > 0 ? `<span class="sub" style="color:var(--amber);font-weight:600"><span class="num">${ex.pending_count}</span> مصروف شهري لم يُسجل هذا الشهر (<span class="num">${money(ex.pending_total)}</span>)</span>` : ''}</a>
-        ${owner && d.net_profit != null ? `<div class="card kpi"><span class="lbl">صافي الربح بعد المصروفات</span>
-          <span class="val" style="color:${d.net_profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(d.net_profit)}</span>
-          <span class="sub">ربح المبيعات + المصنعية − المصروفات، بعد عمولة تابي وتمارا</span></div>` : ''}
       </div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(d.payments || {}, ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'], d.fees)}
@@ -117,6 +108,10 @@
           <div class="between"><span class="muted">القيمة بالتكلفة</span><b>${sar(st.value_cost)}</b></div>
           <div class="between"><span class="muted">ربح متوقع</span><b class="pos" style="color:var(--green)">${sar(st.value_price - st.value_cost)}</b></div>` : ''}</div>
       </div>
+      ${pr ? `<div class="card" style="margin-top:14px"><div class="between"><h2 style="margin:0">حساب ${new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long' })}</h2><a href="#expenses/monthly" class="small">المصروفات</a></div>
+        <div class="total-box"><span>ربح الشهر حتى اليوم</span><span>${sar(pr.month)}</span></div>
+        <div class="total-box"><span>مصروفات الشهر كاملة</span><span>${pr.month_expenses > 0 ? '− ' : ''}${sar(pr.month_expenses)}</span></div>
+        <div class="total-box big"><span>الباقي</span><span style="color:${pr.month >= pr.month_expenses ? 'var(--green)' : 'var(--red)'}">${sar(pr.month - pr.month_expenses)}</span></div></div>` : ''}
       <div class="card" style="margin-top:14px"><div class="between"><h2>آخر العمليات</h2><a href="#log" class="small">السجل الكامل</a></div>
         <div class="list">${act.map(K.actItem).join('') || '<div class="empty">لا عمليات بعد — ابدأ بأول بيع</div>'}</div></div>`;
     };

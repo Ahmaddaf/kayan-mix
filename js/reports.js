@@ -1,8 +1,9 @@
-// Kayan Mix — owner profit report: week, month, quarter, year, cumulative
+// Kayan Mix — owner profit report: day, week, month, quarter, year, cumulative.
+// Profit never includes expenses; from the month up they get an account of their own.
 (() => {
   const { esc, sar, money } = K;
   const LOC = 'ar-SA-u-ca-gregory-nu-latn';
-  const TABS = [['week', '7 أيام'], ['month', 'شهر'], ['quarter', 'ربع سنة'], ['year', 'سنة'], ['all', 'تراكمي']];
+  const TABS = [['day', 'اليوم'], ['week', '7 أيام'], ['month', 'شهر'], ['quarter', 'ربع سنة'], ['year', 'سنة'], ['all', 'تراكمي']];
   const QN = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
   const pad = v => String(v).padStart(2, '0');
   const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -17,6 +18,10 @@
   // dates of a period, `off` periods back
   const period = (p, off) => {
     const t = new Date(), y = t.getFullYear(), m = t.getMonth();
+    if (p === 'day') {
+      const from = add(t, -off);
+      return { from, to: add(from, 1), title: off === 0 ? 'اليوم' : off === 1 ? 'أمس' : fmt(from, { weekday: 'long' }), sub: fmt(from, { day: 'numeric', month: 'long' }) };
+    }
     if (p === 'week') { const to = add(t, 1 - 7 * off), from = add(to, -7); return { from, to, title: span(from, add(to, -1)) }; }
     if (p === 'month') { const from = new Date(y, m - off, 1); return { from, to: new Date(y, m - off + 1, 1), title: fmt(from, { month: 'long', year: 'numeric' }) }; }
     if (p === 'quarter') {
@@ -27,23 +32,24 @@
     if (p === 'year') return { from: new Date(y - off, 0, 1), to: new Date(y - off + 1, 0, 1), title: `سنة ${y - off}` };
     return { from: null, to: null, title: 'من البداية إلى اليوم' };
   };
-  const F = ['sales_n', 'sales', 'cogs', 'fees', 'jobs_n', 'labor', 'expenses', 'profit'];
+  const F = ['sales_n', 'sales', 'cogs', 'fees', 'jobs_n', 'labor', 'profit'];
   const sum = rows => F.reduce((o, k) => (o[k] = rows.reduce((a, r) => a + Number(r[k]), 0), o), {});
-  const group = (p, days) => {
-    const g = new Map();
+  // rows of the breakdown: days of a week, weeks of a month, or months with their expenses
+  const group = (p, days, exp) => {
+    const g = new Map(), byMonth = !['week', 'month'].includes(p);
+    const slot = (k, label) => { if (!g.has(k)) g.set(k, { rows: [], label, exp: 0 }); return g.get(k); };
+    const month = d => fmt(d, p === 'all' ? { month: 'short', year: 'numeric' } : { month: 'long' });
     days.forEach(r => {
-      const d = day(r.d), w = Math.floor((d.getDate() - 1) / 7);
-      const k = p === 'week' ? r.d : p === 'month' ? `${r.d.slice(0, 7)}-${w}` : r.d.slice(0, 7);
-      if (!g.has(k)) {
-        const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), a = w * 7 + 1;
-        g.set(k, { rows: [], label: p === 'week' ? fmt(d, { weekday: 'long', day: 'numeric' })
-          : p === 'month' ? `${a} إلى ${Math.min(a + 6, last)}` : fmt(d, p === 'all' ? { month: 'short', year: 'numeric' } : { month: 'long' }) });
-      }
-      g.get(k).rows.push(r);
+      const d = day(r.d);
+      if (p === 'week') return slot(r.d, fmt(d, { weekday: 'long', day: 'numeric' })).rows.push(r);
+      if (byMonth) return slot(r.d.slice(0, 7), month(d)).rows.push(r);
+      const w = Math.floor((d.getDate() - 1) / 7), a = w * 7 + 1, last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      return slot(w, `${a} إلى ${Math.min(a + 6, last)}`).rows.push(r);
     });
+    if (byMonth) exp.forEach(x => { slot(x.month.slice(0, 7), month(day(x.month))).exp += Number(x.amount); });
     let cum = 0;
-    return [...g.values()].map(x => { const s = sum(x.rows); cum += s.profit; return { label: x.label, ...s, cum }; })
-      .filter(s => s.sales_n || s.jobs_n || s.expenses || s.fees);
+    return [...g.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, x]) => { const t = sum(x.rows); cum += t.profit - x.exp; return { label: x.label, exp: x.exp, ...t, cum }; })
+      .filter(t => t.sales_n || t.jobs_n || t.exp || t.fees);
   };
 
   K.views.reports = async (main, arg, alive) => {
@@ -57,7 +63,10 @@
       const my = ++seq, r = period(p, off);
       const d = await K.rpc('profit_report', { p_from: r.from ? key(r.from) : null, p_to: r.to ? key(r.to) : null });
       if (!alive() || my !== seq) return;
-      const s = sum(d.days), rows = group(p, d.days);
+      const s = sum(d.days), rows = group(p, d.days, d.expenses), monthly = !['day', 'week'].includes(p), byMonth = monthly && p !== 'month';
+      const cats = Object.entries(d.expenses.reduce((o, x) => (o[x.category] = (o[x.category] || 0) + Number(x.amount), o), {})).sort((a, b) => b[1] - a[1]);
+      const exp = cats.reduce((a, x) => a + x[1], 0), left = s.profit - exp;
+      const whole = v => money(Math.round(v)), cell = (v, c) => `<td class="num" ${c ? col(v) : ''}>${whole(v)}</td>`;
       const line = (t, v, sign, extra = '') => `<div class="total-box"><span>${t}${extra ? ` <small class="muted">${extra}</small>` : ''}</span><span>${sign && v ? sign + ' ' : ''}${sar(v)}</span></div>`;
       const canPrev = r.from && d.first && key(r.from) > d.first;
       main.querySelector('#rep').innerHTML = `<div class="split"><div class="card">
@@ -65,18 +74,23 @@
             <div style="text-align:center"><b>${r.title}</b>${r.sub ? `<div class="small muted">${r.sub}</div>` : ''}
               ${!r.from && d.first ? `<div class="small muted">منذ ${K.date(day(d.first))}</div>` : ''}</div>
             ${r.from ? `<button class="btn sm" id="next" ${off ? '' : 'disabled'}>التالي</button>` : '<span></span>'}</div>
-          <div class="net"><span class="muted">صافي الربح</span><b ${col(s.profit)}>${sar(s.profit)}</b></div>
+          <div class="net"><span class="muted">الربح</span><b ${col(s.profit)}>${sar(s.profit)}</b></div>
           ${line('المبيعات', s.sales, '', `${money(s.sales_n)} فاتورة`)}
           ${line('مصنعية الصيانة', s.labor, '+', `${money(s.jobs_n)} صيانة`)}
           ${line('تكلفة البضاعة', s.cogs, '−')}
           ${line('عمولة تابي وتمارا', s.fees, '−')}
-          ${line('المصروفات', s.expenses, '−')}
-          <div class="total-box big"><span>الصافي</span><span ${col(s.profit)}>${sar(s.profit)}</span></div>
-          ${s.sales_n && s.expenses < 0.01 ? '<div class="small" style="color:var(--amber)">لا مصروفات مسجلة في هذه الفترة، فالصافي بدون إيجار ولا رواتب ولا كهرباء.</div>' : ''}</div>
-        <div class="stack"><div class="card"><h2>${p === 'week' ? 'يوم بيوم' : p === 'month' ? 'أسبوع بأسبوع' : 'شهر بشهر'}</h2>
-          ${rows.length ? `<table class="rep"><thead><tr><th>${p === 'month' ? 'الأيام' : p === 'week' ? 'اليوم' : 'الشهر'}</th><th>المبيعات</th><th>الربح</th><th>التراكمي</th></tr></thead>
-            <tbody>${rows.map(x => `<tr><td>${x.label}</td><td class="num">${money(Math.round(x.sales))}</td><td class="num" ${col(x.profit)}>${money(Math.round(x.profit))}</td><td class="num"><b>${money(Math.round(x.cum))}</b></td></tr>`).join('')}</tbody></table>`
-          : '<div class="empty">لا عمليات في هذه الفترة</div>'}</div>
+          <div class="total-box big"><span>الربح</span><span ${col(s.profit)}>${sar(s.profit)}</span></div>
+</div>
+        <div class="stack">${monthly ? `<div class="card"><div class="between"><h2 style="margin:0">${p === 'month' ? 'مصروفات الشهر' : 'المصروفات'}</h2><a href="#expenses/monthly" class="small">تسجيل</a></div>
+          ${cats.map(([c, v]) => line(esc(c), v, '')).join('') || '<div class="muted small" style="padding:12px 0">لا مصروفات مسجلة</div>'}
+          ${exp ? `<div class="total-box"><b>المجموع</b><b>${sar(exp)}</b></div>
+          <div class="total-box big"><span>الباقي بعدها</span><span ${col(left)}>${sar(left)}</span></div>` : ''}</div>` : ''}
+        ${p === 'day' ? '' : `<div class="card"><h2>${p === 'week' ? 'يوم بيوم' : p === 'month' ? 'أسبوع بأسبوع' : 'شهر بشهر'}</h2>
+          ${!rows.length ? '<div class="empty">لا عمليات في هذه الفترة</div>' : byMonth
+            ? `<table class="rep wide"><thead><tr><th>الشهر</th><th>الربح</th><th>المصروفات</th><th>الباقي</th><th>التراكمي</th></tr></thead>
+              <tbody>${rows.map(x => `<tr><td>${x.label}</td>${cell(x.profit)}${cell(x.exp)}${cell(x.profit - x.exp, true)}<td class="num"><b>${whole(x.cum)}</b></td></tr>`).join('')}</tbody></table>`
+            : `<table class="rep"><thead><tr><th>${p === 'month' ? 'الأيام' : 'اليوم'}</th><th>المبيعات</th><th>الربح</th><th>التراكمي</th></tr></thead>
+              <tbody>${rows.map(x => `<tr><td>${x.label}</td>${cell(x.sales)}${cell(x.profit, true)}<td class="num"><b>${whole(x.cum)}</b></td></tr>`).join('')}</tbody></table>`}</div>`}
         ${d.payments.length ? `<div class="card"><h2>طرق الدفع</h2><div class="list">${d.payments.map(x => `<div class="item" style="cursor:default"><div class="grow"><div class="t">${K.METHODS[x.method] || x.method}</div>
             ${x.fee > 0 ? `<div class="s">${sar(x.amount)} − عمولة ${sar(x.fee)}</div>` : ''}</div><b>${sar(x.amount - x.fee)}</b></div>`).join('')}</div></div>` : ''}
         ${d.top.length ? `<div class="card"><h2>الأكثر ربحاً</h2><div class="list">${d.top.map(x => `<div class="item" style="cursor:default"><div class="grow"><div class="t">${esc(x.name)}</div>

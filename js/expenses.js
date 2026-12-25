@@ -13,9 +13,9 @@
   const expItem = r => `<a class="item" href="#expense/${r.id}"><span class="ico expense">م</span><div class="grow">
     <div class="t">${esc(r.category)}${r.note ? ' — ' + esc(r.note) : ''}</div>
     <div class="s"><span class="num">${esc(r.no)}</span> · ${K.date(r.expense_date)} · ${K.METHODS[r.pay_method]} · ${esc(K.who(r.created_by))}</div></div>
-    <div style="text-align:end"><div class="amt">${sar(r.amount)}</div>${r.status === 'void' ? '<span class="badge b-red">ملغى</span>' : ''}</div></a>`;
+    <div style="text-align:end"><div class="amt">${sar(r.amount)}</div></div></a>`;
   const catBars = rows => {
-    const by = Object.entries(rows.filter(r => r.status === 'done').reduce((m, r) => (m[r.category] = (m[r.category] || 0) + Number(r.amount), m), {})).sort((a, b) => b[1] - a[1]);
+    const by = Object.entries(rows.reduce((m, r) => (m[r.category] = (m[r.category] || 0) + Number(r.amount), m), {})).sort((a, b) => b[1] - a[1]);
     const max = Math.max(1, ...by.map(x => x[1]));
     return by.length ? `<div class="bars">${by.map(([c, v]) => `<div class="bar"><div class="top2"><span>${esc(c)}</span><b>${sar(v)}</b></div>
       <div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(1)}%"></div></div></div>`).join('')}</div>` : '<div class="empty">لا مصروفات</div>';
@@ -30,7 +30,7 @@
     const m = today().slice(0, 7);
     const rows = await K.q(sb().from('expenses').select('*').eq('kind', 'daily').gte('expense_date', monthStart(m))
       .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(300));
-    const total = rows.filter(r => r.status === 'done').reduce((a, r) => a + Number(r.amount), 0);
+    const total = rows.reduce((a, r) => a + Number(r.amount), 0);
     const uid = K.uid();
     let cat = '';
     main.innerHTML = `<div class="head"><h1>المصروفات</h1></div>${tabs('daily')}
@@ -67,13 +67,12 @@
     const [tpls, rows] = await Promise.all([
       K.q(sb().from('expense_templates').select('*').order('id')),
       K.q(sb().from('expenses').select('*').eq('kind', 'monthly').eq('month', monthStart(m)).order('created_at', { ascending: false }))]);
-    const done = rows.filter(r => r.status === 'done');
-    const byTpl = Object.fromEntries(done.filter(r => r.template_id).map(r => [r.template_id, r]));
+    const byTpl = Object.fromEntries(rows.filter(r => r.template_id).map(r => [r.template_id, r]));
     const active = tpls.filter(t => t.active);
     const pending = active.filter(t => !byTpl[t.id]);
-    const total = done.reduce((a, r) => a + Number(r.amount), 0);
+    const total = rows.reduce((a, r) => a + Number(r.amount), 0);
     const fixedTotal = active.reduce((a, t) => a + Number(t.amount), 0);
-    main.innerHTML = `<div class="head"><div><h1>المصروفات الشهرية</h1><div class="muted">الثابتة تُسجل مرة كل شهر، والربح اليومي يحسب حصة كل يوم منها.</div></div>
+    main.innerHTML = `<div class="head"><div><h1>المصروفات الشهرية</h1><div class="muted">تُخصم من ربح الشهر كاملاً، ولا تؤثر على الربح اليومي.</div></div>
       <label class="field"><span>الشهر</span><input type="month" id="mm" value="${m}"></label></div>${tabs('monthly')}
       <div class="split"><div class="stack">
         <div class="card"><div class="between"><h2>المصروفات الثابتة — ${esc(monthName(m))}</h2>
@@ -141,19 +140,17 @@
     main.innerHTML = `<div class="head"><div><h1>${esc(r.category)}</h1>
       <div class="muted"><span class="num">${esc(r.no)}</span> · ${r.kind === 'monthly' ? 'شهري — ' + esc(monthName(r.month.slice(0, 7))) : 'يومي — ' + K.date(r.expense_date)} · ${esc(K.who(r.created_by))}</div></div>
       <a class="btn" href="#expenses${r.kind === 'monthly' ? '/monthly' : ''}">كل المصروفات</a></div>
-      ${r.status === 'void' ? `<div class="card" style="margin-bottom:14px;border-color:var(--red)">ملغى${r.void_reason ? ' — ' + esc(r.void_reason) : ''}</div>` : ''}
       <div class="card stack" style="max-width:560px">
         <div class="between"><span class="muted">المبلغ</span><b>${sar(r.amount)}</b></div>
         <div class="between"><span class="muted">طريقة الدفع</span><b>${K.METHODS[r.pay_method]}</b></div>
         <div class="between"><span class="muted">تاريخ الدفع</span><b>${K.date(r.expense_date)}</b></div>
         ${r.note ? `<div>${esc(r.note)}</div>` : ''}<div class="photos" id="ph"></div>
-        ${K.isOwner() && r.status === 'done' ? '<button class="btn danger" id="void">إلغاء المصروف</button>' : ''}</div>`;
+        ${K.isOwner() ? '<button class="btn danger" id="void">حذف المصروف</button>' : ''}</div>`;
     K.showPhotos(main.querySelector('#ph'), r.photos);
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      const why = await K.ask('إلغاء هذا المصروف؟', { ok: 'إلغاء', danger: true, input: 'السبب' });
-      if (why === null) return;
-      await K.busy(v, async () => { await K.rpc('void_expense', { p_id: r.id, p_reason: why }); K.render(); });
+      if (!(await K.ask('حذف هذا المصروف؟', { ok: 'حذف', danger: true }))) return;
+      await K.busy(v, async () => { await K.rpc('void_expense', { p_id: r.id, p_reason: '' }); K.toast('حُذف المصروف'); K.goneTo(r.kind === 'monthly' ? '#expenses/monthly' : '#expenses'); });
     };
   };
 })();

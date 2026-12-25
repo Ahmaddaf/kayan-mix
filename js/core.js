@@ -73,6 +73,7 @@ window.K = (() => {
   const errText = e => {
     const m = e?.message || String(e);
     if (/Failed to fetch|NetworkError|network/i.test(m)) return 'تعذر الاتصال بالإنترنت — حاول مرة أخرى';
+    if (/multiple \(or no\) rows/i.test(m)) return 'العملية غير موجودة';
     if (/JWT|token/i.test(m)) return 'انتهت الجلسة — سجّل الدخول من جديد';
     return m;
   };
@@ -343,6 +344,7 @@ window.K = (() => {
     }
     window.scrollTo(0, 0);
   };
+  K.goneTo = h => { history.replaceState(null, '', h); return K.render(); };   // after a delete: the deleted page leaves the history
   K.go = h => { if (location.hash === h) K.render(); else location.hash = h; };
 
   K.views.more = async main => {
