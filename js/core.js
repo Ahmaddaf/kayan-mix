@@ -273,16 +273,45 @@ window.K = (() => {
       <div><header class="top"><img src="icon-192.png" alt=""><b>كيان مكس</b><span class="sp"></span>
           <span class="muted small">${K.esc(K.me.full_name)}</span></header>
         <div id="net" class="offline hide">لا يوجد اتصال بالإنترنت — العمليات لن تُحفظ حتى يعود الاتصال</div>
+        <button id="upd" class="upd hide">نزل تحديث جديد للبرنامج — اضغط هنا</button>
         <main id="main"></main></div>
       <nav class="tabbar">${TABS.map(([k, t]) => `<a href="#${k}" data-nav="${k}" class="${k === 'sale' ? 'sell' : ''}">
         ${k === 'sale' ? `<span class="ic">${K.I.sale}</span>` : K.I[k]}<span>${t}</span></a>`).join('')}</nav></div>`;
     const net = () => document.getElementById('net')?.classList.toggle('hide', navigator.onLine);
     window.addEventListener('online', net); window.addEventListener('offline', net); net();
+    const upd = document.getElementById('upd');
+    upd.onclick = async () => { if (!busyForm() || await K.ask('في بيانات مكتوبة ما اتحفظت وبتضيع. تحديث؟', { ok: 'تحديث' })) goNew(true); };
+    upd.classList.toggle('hide', !newVer);
+  };
+
+  // ───────── new version: pages left open (or restored by the phone) move to it by themselves
+  const VER = Number((document.currentScript?.src.match(/v=(\d+)/) || [])[1] || 0);
+  let newVer = 0, lastCheck = 0;
+  const busyForm = () => (K.cart?.items?.length || 0) > 0 || !!K.unsaved?.();
+  const goNew = force => {
+    if (!newVer || (!force && busyForm())) return false;
+    try {                                    // once per version, so a slow server can't cause a reload loop
+      if (!force && sessionStorage.getItem('kver') === String(newVer)) return false;
+      sessionStorage.setItem('kver', String(newVer));
+    } catch { if (!force) return false; }
+    location.replace(`${location.pathname}?v=${newVer}${location.hash}`);
+    return true;
+  };
+  const checkNew = async () => {
+    if (!VER || Date.now() - lastCheck < 60000) return;
+    lastCheck = Date.now();
+    try {
+      const html = await (await fetch(`index.html?t=${Date.now()}`, { cache: 'no-store' })).text();
+      const v = Number((html.match(/core\.js\?v=(\d+)/) || [])[1] || 0);
+      if (v > VER) { newVer = v; document.getElementById('upd')?.classList.remove('hide'); }
+    } catch { /* offline: try again later */ }
   };
 
   let renderSeq = 0;
   K.render = async () => {
     const main = document.getElementById('main'); if (!main) return;
+    if (goNew()) return;
+    checkNew();
     const [name, arg] = (location.hash.slice(1) || 'home').split('/');
     const view = K.views[name] || K.views.home;
     const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', purchase: 'purchase', tradein: 'tradein',
@@ -334,6 +363,10 @@ window.K = (() => {
       return;
     }
     window.addEventListener('hashchange', () => K.me && K.render());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNew(); });
+    setInterval(() => { if (!document.hidden) checkNew(); }, 600000);
+    await Promise.race([checkNew(), new Promise(r => setTimeout(r, 2500))]);
+    if (goNew()) return;
     sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && K.me) { K.me = null; loginView(); } });
     try { await boot(); } catch (e) { loginView(errText(e)); }
   };

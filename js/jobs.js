@@ -5,6 +5,7 @@
   const PAY = ['cash', 'card', 'tabby', 'tamara', 'transfer'];
   const newJob = () => ({ uid: K.uid(), device: '', problem: '', parts: [], manual: '', labor: '', method: 'cash' });
   let draft = null, period = 'today';
+  K.unsaved = () => !!draft && !!(draft.device || draft.problem || draft.labor || draft.manual || draft.parts.length);
 
   // ───────── the repair form with the list of repairs under it
   K.views.jobs = async (main, arg, alive) => {
