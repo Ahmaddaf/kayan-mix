@@ -55,7 +55,7 @@
   K.views.reports = async (main, arg, alive) => {
     if (!K.isOwner()) throw new Error('التقارير لصاحب المحل فقط');
     let p = TABS.some(([k]) => k === arg) ? arg : 'month', off = 0;
-    main.innerHTML = `<div class="head"><h1>تقرير الأرباح</h1></div>
+    main.innerHTML = `<div class="head"><h1>تقرير الأرباح</h1><a class="btn" href="#items">${K.I.items} تحليل الأصناف</a></div>
       <div class="chips" id="tb" style="margin-bottom:14px">${TABS.map(([k, t]) => `<button class="chip ${k === p ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
       <div id="rep"><div class="loading">جاري التحميل…</div></div>`;
     let seq = 0;

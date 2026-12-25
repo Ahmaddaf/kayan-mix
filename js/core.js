@@ -58,6 +58,7 @@ window.K = (() => {
     purchase: `<svg ${P}><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>`,
     products: `<svg ${P}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
     log: `<svg ${P}><path d="M4 6h16M4 12h16M4 18h10"/></svg>`,
+    items: `<svg ${P}><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>`,
     reports: `<svg ${P}><path d="M4 20V4M4 20h16M8 16v-4M13 16V8M18 16v-6"/></svg>`,
     expenses: `<svg ${P}><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>`,
     settings: `<svg ${P}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
@@ -273,9 +274,9 @@ window.K = (() => {
     });
   };
 
-  const NAV_ALL = [['home', 'الرئيسية'], ['reports', 'تقرير الأرباح'], ['sale', 'بيع'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
+  const NAV_ALL = [['home', 'الرئيسية'], ['reports', 'تقرير الأرباح'], ['items', 'تحليل الأصناف'], ['sale', 'بيع'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
     ['purchase', 'المشتريات'], ['expenses', 'المصروفات'], ['products', 'المنتجات والمخزون'], ['log', 'سجل العمليات'], ['settings', 'الإعدادات']];
-  const nav = () => NAV_ALL.filter(([k]) => k !== 'reports' || K.isOwner());
+  const nav = () => NAV_ALL.filter(([k]) => !['reports', 'items'].includes(k) || K.isOwner());
   const TABS = [['home', 'الرئيسية'], ['jobs', 'الصيانة'], ['sale', 'بيع'], ['tradein', 'استبدال'], ['more', 'المزيد']];
 
   const shell = () => {
@@ -330,7 +331,7 @@ window.K = (() => {
     const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', purchase: 'purchase', tradein: 'tradein',
       product: 'products', expense: 'expenses', more: 'more' }[name] || name;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === base ||
-      (a.dataset.nav === 'more' && ['reports', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
+      (a.dataset.nav === 'more' && ['reports', 'items', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
     const seq = ++renderSeq;
     clearInterval(K.timer);
     main.innerHTML = '<div class="loading">جاري التحميل…</div>';

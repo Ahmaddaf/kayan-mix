@@ -262,3 +262,10 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 @media(max-width:600px){#meth{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}}
 .rep tr:last-child td{border-bottom:0}
 .rep.wide{font-size:14px}.rep.wide th{font-size:12.5px}.rep.wide th,.rep.wide td{padding:10px 2px}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:8px}
+.states button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px;border-radius:11px;border:1px solid var(--line);background:var(--surface);cursor:pointer;text-align:start}
+.states button.on{border-color:var(--ink)}.states b{font-size:24px;line-height:1.1}.states small{color:var(--muted)}
+.states+.list{scroll-margin-top:72px}
+.advice{margin:10px 0 0;padding:10px 12px;border-radius:11px;background:var(--gold-soft);font-weight:600}
+.ai{margin-top:10px}.ai summary{cursor:pointer;color:var(--red);font-weight:600;padding:6px 0}
+.ai h3{margin:16px 0 4px;font-size:16.5px}.ai p{margin:4px 0}.ai ul{margin:4px 0;padding-inline-start:20px}.ai li{margin:4px 0}
