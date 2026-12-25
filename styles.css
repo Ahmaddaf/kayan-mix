@@ -238,6 +238,8 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .receipt table{width:100%;border-collapse:collapse}
 .receipt td{padding:3px 0;vertical-align:top}
 .receipt td.r{text-align:end}
+.warranty{margin:10px 1px 0;text-wrap:balance;padding:8px;border:2px solid #000;border-radius:6px;text-align:center;font-weight:700;line-height:1.5;color:#000}
+.warranty svg{vertical-align:-3px}
 #print{display:none}
 @media print{
   @page{size:80mm auto;margin:3mm}
@@ -245,6 +247,7 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
   .app,.login,.toast,.modal{display:none!important}
   #print{display:block}
   #print .receipt{border:0;max-width:none;padding:0;font-size:12px}
+  #print .warranty{font-size:13.5px;break-inside:avoid}
 }
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .upd{display:block;width:100%;border:0;background:var(--gold);color:#1a1a1a;padding:10px;font-weight:700;cursor:pointer}

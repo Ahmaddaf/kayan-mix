@@ -265,6 +265,17 @@ window.K = (() => {
 
   // ───────── print & WhatsApp
   K.print = html => { document.getElementById('print').innerHTML = html; setTimeout(() => window.print(), 60); };
+  // shop warranty, fixed on every printed invoice that holds something from these sections (wording set by the owner)
+  const WARRANTY = [[/دباب|سكوتر/, 'ضمان معتمد من المحل يومين فقط على البطارية والمحرك', false],
+    [/بطاري/, 'الضمان يومين فقط على البطارية', true]];
+  K.warranty = async items => {
+    const ids = [...new Set(items.map(i => i.product_id).filter(Boolean))];
+    const cats = ids.length ? (await K.q(K.sb.from('products').select('category').in('id', ids))).map(p => p.category) : [];
+    const list = WARRANTY.filter(([re]) => cats.some(c => re.test(c)));
+    const sign = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#000" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3 22 20.5H2z"/><path d="M12 9.5v5M12 17.6v.1"/></svg> ';
+    return { html: list.map(([, t, warn]) => `<div class="warranty">${warn ? sign : ''}${t}</div>`).join(''),
+      text: list.map(([, t, warn]) => `\n${warn ? '⚠️ ' : ''}${t}`).join('') };
+  };
   K.receiptHead = () => {
     const s = K.settings || {};
     return `<div class="c"><img src="logo.jpg" alt=""><b>${K.esc(s.shop_name || 'كيان مكس')}</b>

@@ -217,7 +217,7 @@
       const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
       profit = items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) - Number(sale.discount) - fee;
     }
-    const tr = trs[0];
+    const tr = trs[0], warranty = await K.warranty(items);
     const body = `<div class="receipt">${K.receiptHead()}<hr>
       <div class="c"><b>إيصال بيع</b> — <span class="num">${esc(sale.no)}</span><br><span class="small">${K.dt(sale.created_at)}</span></div>
       ${sale.customer_name ? `<div>العميل: ${esc(sale.customer_name)} ${sale.customer_phone ? `<span class="num">${esc(sale.customer_phone)}</span>` : ''}</div>` : ''}
@@ -228,11 +228,12 @@
         <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(sale.total)} ر.س</b></td></tr>
         ${pays.map(p => `<tr><td>${K.METHODS[p.method]}</td><td class="r num">${money(p.amount)}</td></tr>`).join('')}</table>
       ${tr ? `<hr><div class="small">اسكوتر مستلم بالاستبدال: ${esc(tr.device)} — <span class="num">${money(tr.value)}</span> ر.س</div>` : ''}
+      ${warranty.html}
       ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}
       <div class="c small" style="margin-top:8px">شكراً لزيارتكم</div></div>`;
     const waText = `${K.settings.shop_name || 'كيان مكس'}\nإيصال ${sale.no} — ${K.date(sale.created_at)}\n` +
       items.map(i => `• ${i.name} × ${i.qty} = ${money(i.line_total)}`).join('\n') +
-      (Number(sale.discount) ? `\nالخصم: ${money(sale.discount)}` : '') + `\nالإجمالي: ${money(sale.total)} ر.س\nشكراً لزيارتكم`;
+      (Number(sale.discount) ? `\nالخصم: ${money(sale.discount)}` : '') + `\nالإجمالي: ${money(sale.total)} ر.س${warranty.text}\nشكراً لزيارتكم`;
     main.innerHTML = `<div class="head"><div><h1>إيصال <span class="num">${esc(sale.no)}</span></h1>
       <div class="muted">${sale.job_id ? 'قطع صيانة · ' : ''}${K.esc(K.who(sale.created_by))}</div></div>
       <div class="row"><a class="btn pri" href="#sale">${K.I.plus} بيع جديد</a></div></div>

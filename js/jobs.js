@@ -166,6 +166,7 @@
     }
     const total = Number(j.labor) + Number(sale?.total || 0);
     const methods = [...new Set([...pays, ...spays].map(p => K.METHODS[p.method]))].join(' + ');
+    const warranty = await K.warranty(items);
     const body = `<div class="receipt">${K.receiptHead()}<hr>
       <div class="c"><b>فاتورة صيانة</b> — <span class="num">${esc(j.no)}</span><br><span class="small">${K.dt(j.created_at)}</span></div><hr>
       <div>الاسكوتر: ${esc(j.device)}</div><div>العطل: ${esc(j.problem)}</div><hr>
@@ -173,6 +174,7 @@
         ${Number(j.labor) ? `<tr><td>المصنعية</td><td class="r num">${money(j.labor)}</td></tr>` : ''}
         <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(total)} ر.س</b></td></tr></table>
       ${methods ? `<div class="small">الدفع: ${methods}</div>` : ''}
+      ${warranty.html}
       ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}</div>`;
     main.innerHTML = `<div class="head"><div><h1>${esc(j.device)}</h1>
       <div class="muted"><span class="num">${esc(j.no)}</span> · ${K.dt(j.created_at)} · ${esc(K.who(j.created_by))}</div></div>
