@@ -62,6 +62,7 @@
               <button type="button" data-v="mixed" class="${cart.mixed ? 'on' : ''}">مختلط</button></div>
             <div id="mixBox"></div><div id="feeBox"></div></div>
           <label class="field"><span>ملاحظة</span><input id="nt" value="${esc(cart.notes)}"></label>
+          <div id="under"></div>
           <button class="btn pri big" id="go">تأكيد البيع</button></div></div>`;
 
     const $ = s => main.querySelector(s);
@@ -77,6 +78,15 @@
       return { sub, disc, total, tval, due };
     };
 
+    let under = [];
+    const paintUnder = () => {
+      main.querySelectorAll('.under').forEach(b => { b.textContent = under.find(u => u.i === +b.dataset.u)?.msg || ''; });
+      $('#under').innerHTML = under.length ? '<div class="stop">لا يمكن إتمام البيع: السعر أقل من التكلفة. عدّل السعر أو طريقة الدفع.</div>' : '';
+      $('#go').disabled = under.length > 0;
+    };
+    const payNow = () => cart.mixed ? Object.entries(cart.pays).map(([method, v]) => ({ method, amount: n(v) })) : [{ method: cart.method, amount: calc().due }];
+    const watch = K.costWatch(() => ({ items: cart.items.map(i => ({ product_id: i.product_id, qty: i.qty, price: i.price })), discount: calc().disc, payments: payNow() }),
+      list => { under = list; if (document.contains($('#go'))) paintUnder(); });
     const drawCart = () => {
       $('#cartBox').innerHTML = cart.items.length ? cart.items.map((it, i) => {
         const p = K.product(it.product_id) || {};
@@ -88,7 +98,7 @@
           <div class="ctl"><div class="qty"><button type="button" data-a="dec">−</button><input data-f="qty" inputmode="numeric" value="${it.qty}"><button type="button" data-a="inc">+</button></div>
             <input class="price-in" data-f="price" inputmode="decimal" value="${it.price}" aria-label="السعر">
             ${needsSerial(p) || it.serial_no ? `<input data-f="serial_no" placeholder="الرقم التسلسلي" dir="ltr" style="width:170px" value="${esc(it.serial_no || '')}">` : ''}
-            <button type="button" class="btn sm danger" data-a="rm">حذف</button></div></div>`;
+            <button type="button" class="btn sm danger" data-a="rm">حذف</button></div><div class="under" data-u="${i}"></div></div>`;
       }).join('') : '<div class="empty">ابحث عن منتج أو امسح الباركود لإضافته</div>';
       drawTotals();
     };
@@ -101,11 +111,13 @@
         ${c.tval ? `<div class="total-box"><span>قيمة الاسكوتر القديم</span><span>− ${sar(c.tval)}</span></div>
           <div class="total-box" style="font-weight:700"><span>المطلوب من العميل</span><span>${sar(c.due)}</span></div>` : ''}`;
       drawMix(); drawFee();
+      paintUnder();
       $('#go').innerHTML = cart.items.length ? `تأكيد البيع — ${K.sarT(c.total)}` : 'تأكيد البيع';
     };
 
     const drawFee = () => {
-      $('#feeBox').innerHTML = K.feeNote(cart.mixed ? Object.entries(cart.pays).map(([method, v]) => ({ method, amount: n(v) })) : [{ method: cart.method, amount: calc().due }]);
+      $('#feeBox').innerHTML = K.feeNote(payNow());
+      watch();
     };
     const updateLeft = () => {
       const box = $('#left'); if (!box) return;
@@ -137,7 +149,7 @@
       const i = +b.closest('[data-i]').dataset.i, it = cart.items[i];
       if (b.dataset.a === 'inc') it.qty++;
       if (b.dataset.a === 'dec') it.qty = Math.max(1, it.qty - 1);
-      if (b.dataset.a === 'rm') cart.items.splice(i, 1);
+      if (b.dataset.a === 'rm') { cart.items.splice(i, 1); under = []; }
       drawCart();
     });
     $('#cartBox').addEventListener('change', e => {

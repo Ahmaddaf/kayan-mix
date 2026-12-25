@@ -43,6 +43,20 @@ window.K = (() => {
   // Tabby/Tamara commission: the shop's share is what is left after it
   K.feeRate = m => m === 'tabby' ? Number(K.settings.tabby_rate ?? 10) : m === 'tamara' ? Number(K.settings.tamara_rate ?? 10) : 0;
   K.fee = (m, a) => Math.round(a * K.feeRate(m)) / 100;
+  // under-cost check while an invoice is being written: paint(list) gets the lines that would sell under cost
+  K.costWatch = (sale, paint) => {
+    let seq = 0, timer = 0, last = '';
+    return () => {
+      const p = sale(), key = JSON.stringify(p);
+      if (key === last) return;
+      last = key; clearTimeout(timer); const my = ++seq;
+      if (!p.items.length) { paint([]); return; }
+      timer = setTimeout(async () => {
+        try { const r = await K.rpc('cost_check', { p }); if (my === seq) paint(r); }
+        catch { if (my === seq) last = ''; }                // no connection: the database refuses it on saving anyway
+      }, 250);
+    };
+  };
   K.feeNote = pays => {
     const list = pays.filter(p => p.amount > 0 && K.feeRate(p.method) > 0);
     if (!list.length) return '';
@@ -69,6 +83,8 @@ window.K = (() => {
     purchase: `<svg ${P}><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>`,
     products: `<svg ${P}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
     log: `<svg ${P}><path d="M4 6h16M4 12h16M4 18h10"/></svg>`,
+    sheets: `<svg ${P}><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>`,
+    stock: `<svg ${P}><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 11l1.5 1.5L13 10M9 17h6"/></svg>`,
     items: `<svg ${P}><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>`,
     reports: `<svg ${P}><path d="M4 20V4M4 20h16M8 16v-4M13 16V8M18 16v-6"/></svg>`,
     expenses: `<svg ${P}><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>`,
@@ -285,9 +301,9 @@ window.K = (() => {
     });
   };
 
-  const NAV_ALL = [['home', 'الرئيسية'], ['reports', 'تقرير الأرباح'], ['items', 'تحليل الأصناف'], ['sale', 'بيع'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
+  const NAV_ALL = [['home', 'الرئيسية'], ['reports', 'تقرير الأرباح'], ['sheets', 'تقارير PDF'], ['stock', 'الجرد'], ['items', 'تحليل الأصناف'], ['sale', 'بيع'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
     ['purchase', 'المشتريات'], ['expenses', 'المصروفات'], ['products', 'المنتجات والمخزون'], ['log', 'سجل العمليات'], ['settings', 'الإعدادات']];
-  const nav = () => NAV_ALL.filter(([k]) => !['reports', 'items'].includes(k) || K.isOwner());
+  const nav = () => NAV_ALL.filter(([k]) => !['reports', 'items', 'sheets', 'stock'].includes(k) || K.isOwner());
   const TABS = [['home', 'الرئيسية'], ['jobs', 'الصيانة'], ['sale', 'بيع'], ['tradein', 'استبدال'], ['more', 'المزيد']];
 
   const shell = () => {
@@ -342,7 +358,7 @@ window.K = (() => {
     const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', purchase: 'purchase', tradein: 'tradein',
       product: 'products', expense: 'expenses', more: 'more' }[name] || name;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === base ||
-      (a.dataset.nav === 'more' && ['reports', 'items', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
+      (a.dataset.nav === 'more' && ['reports', 'items', 'sheets', 'stock', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
     const seq = ++renderSeq;
     clearInterval(K.timer);
     main.innerHTML = '<div class="loading">جاري التحميل…</div>';

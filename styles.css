@@ -269,3 +269,6 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .advice{margin:10px 0 0;padding:10px 12px;border-radius:11px;background:var(--gold-soft);font-weight:600}
 .ai{margin-top:10px}.ai summary{cursor:pointer;color:var(--red);font-weight:600;padding:6px 0}
 .ai h3{margin:16px 0 4px;font-size:16.5px}.ai p{margin:4px 0}.ai ul{margin:4px 0;padding-inline-start:20px}.ai li{margin:4px 0}
+.under{grid-column:1/-1;color:var(--red);font-weight:600;font-size:14.5px}.under:empty{display:none}
+.stop{padding:12px;border-radius:11px;background:var(--red-soft);color:var(--red);font-weight:700}
+.rep.fix{table-layout:auto}.rep.fix td{white-space:normal}.rep.fix td.num{white-space:nowrap}.rep.fix td:first-child{line-height:1.4}

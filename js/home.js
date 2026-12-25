@@ -99,7 +99,7 @@
         <div class="card"><h2>نواقص المخزون</h2>
           ${st.low.length ? `<div class="list">${st.low.map(x => `<a class="item" href="#product/${x.id}"><div class="grow t">${esc(x.name)}</div>
             <span class="stock ${x.qty < 0 ? 'neg' : 'low'}">متوفر <span class="num">${x.qty}</span></span></a>`).join('')}</div>` : '<div class="empty">لا نواقص</div>'}</div>
-        <div class="card"><div class="between"><h2>المخزون</h2>${owner ? '<a href="#items" class="small">تحليل الأصناف</a>' : ''}</div>
+        <div class="card"><div class="between"><h2>المخزون</h2>${owner ? '<span class="row"><a href="#stock" class="small">الجرد</a><a href="#items" class="small">تحليل الأصناف</a></span>' : ''}</div>
           <div class="between"><span class="muted">أصناف متوفرة</span><b class="num">${st.items}</b></div>
           <div class="between"><span class="muted">اسكوترات مستعملة للبيع</span><b class="num">${st.used_items}</b></div>
           ${owner ? `<div class="between"><span class="muted">القيمة بسعر البيع</span><b>${sar(st.value_price)}</b></div>

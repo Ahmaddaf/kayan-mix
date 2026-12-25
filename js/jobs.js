@@ -20,7 +20,7 @@
           <label class="field"><span>سعر قطع الغيار</span><input id="mp" inputmode="decimal" placeholder="0" value="${esc(draft.manual)}"></label></div>
         <div><div class="search">${K.I.search}<input id="pq" placeholder="أو اختر القطعة من المخزون" autocomplete="off"></div>
           <div id="pr" class="results hide"></div><div id="parts"></div></div>
-        <div id="tot"></div>
+        <div id="tot"></div><div id="under"></div>
         <div class="seg" id="pm">${PAY.map(m => `<button type="button" data-v="${m}" class="${m === draft.method ? 'on' : ''}">${K.METHODS[m]}</button>`).join('')}</div><div id="fee"></div>
         <button class="btn pri big" id="save">حفظ</button></div>
       <div class="card"><div class="chips" id="per">${K.PERIODS.filter(([k]) => k !== 'year').map(([k, t]) => `<button class="chip ${k === period ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
@@ -33,7 +33,16 @@
       const labor = n(draft.labor);
       return { parts, labor, total: Math.round((parts + labor) * 100) / 100 };
     };
+    let under = [];
+    const paintUnder = () => {
+      main.querySelectorAll('.under').forEach(b => { b.textContent = under.find(u => u.i === +b.dataset.u)?.msg || ''; });
+      $('#under').innerHTML = under.length ? '<div class="stop">لا يمكن الحفظ: سعر القطعة أقل من التكلفة. عدّل السعر أو طريقة الدفع.</div>' : '';
+      $('#save').disabled = under.length > 0;
+    };
+    const watch = K.costWatch(() => ({ items: draft.parts.map(i => ({ product_id: i.product_id, qty: i.qty, price: i.price })),
+      payments: [{ method: draft.method, amount: draft.parts.reduce((a, i) => a + i.qty * i.price, 0) }] }), list => { under = list; if (document.contains($('#save'))) paintUnder(); });
     const drawTotals = () => {
+      watch(); paintUnder();
       const c = calc();
       $('#tot').innerHTML = !(c.parts && c.labor) ? '' : `<div class="total-box"><span>المصنعية <small class="muted">(صيانة)</small></span><span>${sar(c.labor)}</span></div>
         <div class="total-box"><span>قطع الغيار <small class="muted">(مبيعات)</small></span><span>${sar(c.parts)}</span></div>
@@ -49,7 +58,7 @@
           <b class="num">${money(it.qty * it.price)}</b>
           <div class="ctl"><div class="qty"><button type="button" data-a="dec">−</button><input data-f="qty" inputmode="numeric" value="${it.qty}" aria-label="الكمية"><button type="button" data-a="inc">+</button></div>
             <input class="price-in" data-f="price" inputmode="decimal" value="${it.price}" aria-label="السعر">
-            <button type="button" class="btn sm danger" data-a="rm">حذف</button></div></div>`;
+            <button type="button" class="btn sm danger" data-a="rm">حذف</button></div><div class="under" data-u="${i}"></div></div>`;
       }).join('');
       drawTotals();
     };
@@ -67,7 +76,7 @@
       const i = +b.closest('[data-i]').dataset.i, it = draft.parts[i];
       if (b.dataset.a === 'inc') it.qty++;
       if (b.dataset.a === 'dec') it.qty = Math.max(1, it.qty - 1);
-      if (b.dataset.a === 'rm') draft.parts.splice(i, 1);
+      if (b.dataset.a === 'rm') { draft.parts.splice(i, 1); under = []; }
       drawParts();
     });
     $('#parts').addEventListener('change', e => {
