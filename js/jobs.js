@@ -21,7 +21,7 @@
         <div><div class="search">${K.I.search}<input id="pq" placeholder="أو اختر القطعة من المخزون" autocomplete="off"></div>
           <div id="pr" class="results hide"></div><div id="parts"></div></div>
         <div id="tot"></div>
-        <div class="seg" id="pm">${PAY.map(m => `<button type="button" data-v="${m}" class="${m === draft.method ? 'on' : ''}">${K.METHODS[m]}</button>`).join('')}</div>
+        <div class="seg" id="pm">${PAY.map(m => `<button type="button" data-v="${m}" class="${m === draft.method ? 'on' : ''}">${K.METHODS[m]}</button>`).join('')}</div><div id="fee"></div>
         <button class="btn pri big" id="save">حفظ</button></div>
       <div class="card"><div class="chips" id="per">${K.PERIODS.filter(([k]) => k !== 'year').map(([k, t]) => `<button class="chip ${k === period ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
         <div id="sum" style="margin-top:12px"></div><div class="list" id="list"><div class="loading">جاري التحميل…</div></div></div></div>
@@ -38,6 +38,7 @@
       $('#tot').innerHTML = !(c.parts && c.labor) ? '' : `<div class="total-box"><span>المصنعية <small class="muted">(صيانة)</small></span><span>${sar(c.labor)}</span></div>
         <div class="total-box"><span>قطع الغيار <small class="muted">(مبيعات)</small></span><span>${sar(c.parts)}</span></div>
         <div class="total-box big"><span>الإجمالي</span><span>${sar(c.total)}</span></div>`;
+      $('#fee').innerHTML = K.feeNote([{ method: draft.method, amount: c.total }]);
       $('#save').textContent = c.total ? `حفظ — ${K.sarT(c.total)}` : 'حفظ';
     };
     const drawParts = () => {
@@ -55,7 +56,7 @@
 
     [['#dv', 'device'], ['#pb', 'problem'], ['#lb', 'labor'], ['#mp', 'manual']].forEach(([s, k]) =>
       $(s).addEventListener('input', e => { draft[k] = e.target.value; drawTotals(); }));
-    K.seg(main, '#pm', v => { draft.method = v; });
+    K.seg(main, '#pm', v => { draft.method = v; drawTotals(); });
     K.productSearch($('#pq'), $('#pr'), p => {
       const ex = draft.parts.find(i => i.product_id === p.id);
       if (ex) ex.qty += 1; else draft.parts.push({ product_id: p.id, name: p.name, qty: 1, price: Number(p.price) });
@@ -148,12 +149,13 @@
     const [items, spays] = sale ? await Promise.all([
       K.q(sb().from('sale_items').select('*').eq('sale_id', sale.id).order('id')),
       K.q(sb().from('sale_payments').select('*').eq('sale_id', sale.id))]) : [[], []];
+    const fee = [...pays, ...spays].reduce((a, p) => a + Number(p.fee || 0), 0);
     let profit = null, noCost = false;
     if (K.isOwner() && !dead) {
       const costs = items.length ? await K.q(sb().from('sale_item_costs').select('*').in('sale_item_id', items.map(i => i.id))) : [];
       const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
       noCost = items.some(i => Number(i.line_total) > 0 && !cm[i.id]);
-      profit = Number(j.labor) + (sale?.status === 'done' ? items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) : 0);
+      profit = Number(j.labor) - fee + (sale?.status === 'done' ? items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) : 0);
     }
     const total = Number(j.labor) + Number(sale?.total || 0);
     const methods = [...new Set([...pays, ...spays].map(p => K.METHODS[p.method]))].join(' + ');
@@ -173,6 +175,8 @@
       <div class="split"><div>${body}</div>
         <div class="card stack"><button class="btn" id="pr">${K.I.print} طباعة</button>
           ${sale ? `<a class="btn" href="#receipt/${sale.id}">فاتورة القطع في المبيعات <span class="num">${esc(sale.no)}</span></a>` : ''}
+          ${fee ? `<div class="between"><span class="muted">عمولة ${methods}</span><span>− ${sar(fee)}</span></div>
+            <div class="between"><span class="muted">الصافي للمحل</span><b>${sar(total - fee)}</b></div>` : ''}
           ${profit != null ? `<div class="between"><span class="muted">الربح</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>
             ${noCost ? '<div class="small" style="color:var(--amber)">في قطع بدون تكلفة مسجلة، فسعرها محسوب كله ربح.</div>' : ''}` : ''}
           ${K.isOwner() && !dead ? '<button class="btn danger" id="void">إلغاء الصيانة</button>' : ''}</div></div>`;

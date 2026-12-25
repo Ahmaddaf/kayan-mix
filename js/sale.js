@@ -60,7 +60,7 @@
           <div><div class="field"><span>طريقة الدفع</span></div>
             <div class="seg" id="meth">${['cash', 'card', 'tabby', 'tamara', 'transfer'].map(m => `<button type="button" data-v="${m}" class="${!cart.mixed && cart.method === m ? 'on' : ''}">${K.METHODS[m]}</button>`).join('')}
               <button type="button" data-v="mixed" class="${cart.mixed ? 'on' : ''}">مختلط</button></div>
-            <div id="mixBox"></div></div>
+            <div id="mixBox"></div><div id="feeBox"></div></div>
           <label class="field"><span>ملاحظة</span><input id="nt" value="${esc(cart.notes)}"></label>
           <button class="btn pri big" id="go">تأكيد البيع</button></div></div>`;
 
@@ -100,10 +100,13 @@
         <div class="total-box big"><span>الإجمالي</span><span>${sar(c.total)}</span></div>
         ${c.tval ? `<div class="total-box"><span>قيمة الاسكوتر القديم</span><span>− ${sar(c.tval)}</span></div>
           <div class="total-box" style="font-weight:700"><span>المطلوب من العميل</span><span>${sar(c.due)}</span></div>` : ''}`;
-      drawMix();
+      drawMix(); drawFee();
       $('#go').innerHTML = cart.items.length ? `تأكيد البيع — ${K.sarT(c.total)}` : 'تأكيد البيع';
     };
 
+    const drawFee = () => {
+      $('#feeBox').innerHTML = K.feeNote(cart.mixed ? Object.entries(cart.pays).map(([method, v]) => ({ method, amount: n(v) })) : [{ method: cart.method, amount: calc().due }]);
+    };
     const updateLeft = () => {
       const box = $('#left'); if (!box) return;
       const c = calc();
@@ -145,8 +148,8 @@
       if (f === 'serial_no') { it.serial_no = e.target.value.trim(); return; }
       drawCart();
     });
-    $('#mixBox').addEventListener('input', e => { const m = e.target.dataset.m; if (m) { cart.pays[m] = e.target.value; updateLeft(); } });
-    K.seg(main, '#meth', v => { cart.mixed = v === 'mixed'; if (!cart.mixed) cart.method = v; drawMix(); });
+    $('#mixBox').addEventListener('input', e => { const m = e.target.dataset.m; if (m) { cart.pays[m] = e.target.value; updateLeft(); drawFee(); } });
+    K.seg(main, '#meth', v => { cart.mixed = v === 'mixed'; if (!cart.mixed) cart.method = v; drawMix(); drawFee(); });
     $('#disc').addEventListener('input', () => { cart.discount = n($('#disc').value); drawTotals(); });
     $('#tVal').addEventListener('input', drawTotals);
     $('#trOn').addEventListener('change', () => { $('#trBox').classList.toggle('hide', !$('#trOn').checked); drawTotals(); });
@@ -196,10 +199,11 @@
       K.q(sb.from('sale_payments').select('*').eq('sale_id', id).order('id')),
       K.q(sb.from('tradeins').select('*').eq('sale_id', id))]);
     let profit = null;
+    const fees = pays.filter(p => Number(p.fee) > 0), fee = fees.reduce((a, p) => a + Number(p.fee), 0);
     if (K.isOwner() && items.length) {
       const costs = await K.q(sb.from('sale_item_costs').select('*').in('sale_item_id', items.map(i => i.id)));
       const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
-      profit = items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) - Number(sale.discount);
+      profit = items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) - Number(sale.discount) - fee;
     }
     const tr = trs[0];
     const body = `<div class="receipt">${K.receiptHead()}<hr>
@@ -224,6 +228,8 @@
       <div class="split"><div>${body}</div>
         <div class="card stack"><div class="row"><button class="btn" id="pr">${K.I.print} طباعة</button>
           ${sale.customer_phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(K.waLink(sale.customer_phone, waText))}">${K.I.wa} واتساب</a>` : ''}</div>
+          ${fees.map(p => `<div class="between"><span class="muted">عمولة ${K.METHODS[p.method]}</span><span>− ${sar(p.fee)}</span></div>`).join('')}
+          ${fee ? `<div class="between"><span class="muted">الصافي للمحل</span><b>${sar(Number(sale.total) - fee)}</b></div>` : ''}
           ${profit != null ? `<div class="between"><span class="muted">ربح الفاتورة</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>` : ''}
           ${sale.notes ? `<div><span class="muted">ملاحظة:</span> ${esc(sale.notes)}</div>` : ''}
           ${tr ? `<a class="btn gold" href="#tradein/${tr.id}">الاسكوتر المستعمل ${esc(tr.no)}</a>` : ''}

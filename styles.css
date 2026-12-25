@@ -249,3 +249,15 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .upd{display:block;width:100%;border:0;background:var(--gold);color:#1a1a1a;padding:10px;font-weight:700;cursor:pointer}
 .upd.hide{display:none}
+.feebox{margin-top:10px;padding:10px 12px;border-radius:11px;background:var(--gold-soft);display:grid;gap:4px;font-size:15px}
+.pcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.pcards a{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:11px;background:var(--surface);text-decoration:none;color:inherit}
+.pcards span{font-size:14px;color:var(--muted)}.pcards b{font-size:20px}.pcards b .num{color:inherit;font-size:inherit}
+@media(max-width:600px){.pcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.net{display:flex;flex-direction:column;align-items:center;padding:16px 0 8px}.net b{font-size:34px;line-height:1.2}
+.rep{width:100%;border-collapse:collapse;font-size:15px}
+.rep th{font-weight:500;color:var(--muted);font-size:13.5px}
+.rep th,.rep td{padding:10px 4px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.rep th:first-child,.rep td:first-child{text-align:right}
+@media(max-width:600px){#meth{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}}
+.rep tr:last-child td{border-bottom:0}

@@ -22,11 +22,12 @@
       <div style="text-align:end">${a.amount != null ? `<div class="amt">${sar(a.amount)}</div>` : ''}${st}</div></a>`;
   };
 
-  const bars = (obj, order) => {
+  const bars = (obj, order, fees = {}) => {
     const rows = order.filter(k => Number(obj[k]) > 0).map(k => [k, Number(obj[k])]);
     const max = Math.max(1, ...rows.map(r => r[1]));
     return rows.length ? `<div class="bars">${rows.map(([k, v]) => `<div class="bar"><div class="top2"><span>${K.METHODS[k] || k}</span><b>${sar(v)}</b></div>
-      <div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(1)}%;${k === 'tradein' ? 'background:var(--gold)' : ''}"></div></div></div>`).join('')}</div>`
+      <div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(1)}%;${k === 'tradein' ? 'background:var(--gold)' : ''}"></div></div>
+      ${fees[k] > 0 ? `<div class="small muted">الصافي بعد العمولة ${sar(v - fees[k])}</div>` : ''}</div>`).join('')}</div>`
       : '<div class="empty">لا توجد مدفوعات في هذه الفترة</div>';
   };
 
@@ -68,13 +69,17 @@
 
     const load = async () => {
       const r = K.range(period);
-      const [d, act] = await Promise.all([
+      const [d, act, pr] = await Promise.all([
         K.rpc('dashboard', { p_from: r.from.toISOString(), p_to: r.to.toISOString() }),
-        K.q(K.sb.from('activity').select('*').order('created_at', { ascending: false }).limit(12))]);
+        K.q(K.sb.from('activity').select('*').order('created_at', { ascending: false }).limit(12)),
+        owner ? K.rpc('profit_summary', {}) : null]);
       if (!alive()) return;
       const s = d.sales, j = d.jobs, t = d.tradeins, p = d.purchases, st = d.stock, ex = d.expenses || { total: 0, daily: 0, monthly: null, by_category: [] };
       const margin = s.total > 0 && s.profit != null ? Math.round(s.profit / (s.total) * 100) : null;
       main.querySelector('#dash').innerHTML = `
+      ${pr ? `<div class="card" style="margin-bottom:14px"><div class="between"><h2 style="margin:0">صافي الربح</h2><a href="#reports" class="small">التقرير الكامل</a></div>
+        <div class="pcards">${[['week', '7 أيام'], ['month', 'هذا الشهر'], ['quarter', 'هذا الربع'], ['all', 'تراكمي']].map(([k, t]) =>
+          `<a href="#reports/${k}"><span>${t}</span><b style="color:${pr[k] >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(pr[k])}</b></a>`).join('')}</div></div>` : ''}
       <div class="grid g4">
         <a class="card kpi main" href="#log"><span class="lbl">المبيعات</span><span class="val">${sar(s.total)}</span>
           <span class="sub"><span class="num">${s.count}</span> فاتورة${owner && s.profit != null ? ` · ربح <b class="num">${money(s.profit)}</b>${margin != null ? ` (<span class="num">${margin}%</span>)` : ''}` : ''}</span></a>
@@ -91,10 +96,10 @@
           ${owner && ex.pending_count > 0 ? `<span class="sub" style="color:var(--amber);font-weight:600"><span class="num">${ex.pending_count}</span> مصروف شهري لم يُسجل هذا الشهر (<span class="num">${money(ex.pending_total)}</span>)</span>` : ''}</a>
         ${owner && d.net_profit != null ? `<div class="card kpi"><span class="lbl">صافي الربح بعد المصروفات</span>
           <span class="val" style="color:${d.net_profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(d.net_profit)}</span>
-          <span class="sub">ربح المبيعات + المصنعية − المصروفات</span></div>` : ''}
+          <span class="sub">ربح المبيعات + المصنعية − المصروفات، بعد عمولة تابي وتمارا</span></div>` : ''}
       </div>
       <div class="grid g2" style="margin-top:14px">
-        <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(d.payments || {}, ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'])}
+        <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(d.payments || {}, ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'], d.fees)}
           <p class="muted small" style="margin:10px 0 0">تشمل المصنعية. الاستبدال قيمة اسكوترات وليس نقداً.</p></div>
         <div class="card"><h2>${period === 'today' ? 'الأكثر مبيعاً اليوم' : 'المبيعات حسب اليوم'}</h2>
           ${period === 'today' ? (d.top.length ? `<div class="list">${d.top.map(x => `<div class="item"><div class="grow t">${esc(x.name)}</div>
