@@ -5,7 +5,7 @@
   K.EXP_DAILY = ['ضيافة', 'نقل وتوصيل', 'شحن', 'أدوات ومعدات', 'صيانة المحل', 'تسويق وإعلانات', 'مشتريات صغيرة', 'أخرى'];
   K.EXP_MONTHLY = ['إيجار', 'رواتب', 'كهرباء', 'مياه', 'إنترنت وجوال', 'اشتراكات وبرامج', 'رسوم حكومية', 'تأمين', 'أخرى'];
   const pad = v => String(v).padStart(2, '0');
-  const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const today = () => K.dayKey(K.today());
   const monthStart = m => `${m}-01`;
   const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01-01` : `${y}-${pad(mo + 1)}-01`; };
   const monthName = m => new Date(m + '-15').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' });

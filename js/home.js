@@ -3,12 +3,11 @@
   const { esc, sar, money } = K;
 
   K.range = period => {
-    const now = new Date(), start = new Date(now); start.setHours(0, 0, 0, 0);
+    const start = K.today();
     if (period === 'week') start.setDate(start.getDate() - 6);
     if (period === 'month') start.setDate(1);
     if (period === 'year') { start.setMonth(0, 1); }
-    const end = new Date(now); end.setHours(24, 0, 0, 0);
-    return { from: start, to: end };
+    return { from: K.dayStart(start), to: K.dayStart(K.today(), 1) };
   };
   K.PERIODS = [['today', 'اليوم'], ['week', '7 أيام'], ['month', 'هذا الشهر'], ['year', 'هذه السنة']];
 
@@ -32,18 +31,17 @@
 
   const columns = (daily, period, range) => {
     const map = Object.fromEntries(daily.map(d => [d.d, Number(d.total)]));
-    const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     let cols = [];
     if (period === 'year') {
       const months = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
       const sums = Array(12).fill(0);
       daily.forEach(d => { sums[Number(d.d.slice(5, 7)) - 1] += Number(d.total); });
-      const m = new Date().getMonth();
+      const m = K.today().getMonth();
       cols = sums.slice(0, m + 1).map((v, i) => ({ v, l: months[i], today: i === m }));
     } else {
-      const todayKey = key(new Date());
+      const todayKey = K.dayKey(K.today());
       for (let d = new Date(range.from); d < range.to; d.setDate(d.getDate() + 1)) {
-        const k = key(d); cols.push({ v: map[k] || 0, l: String(d.getDate()), today: k === todayKey });
+        const k = K.dayKey(d); cols.push({ v: map[k] || 0, l: String(d.getDate()), today: k === todayKey });
       }
     }
     const max = Math.max(1, ...cols.map(c => c.v));
@@ -55,8 +53,8 @@
     let period = sessionStorage.getItem('kperiod') || 'today';
     const owner = K.isOwner();
     const h = new Date().getHours();
-    main.innerHTML = `<div class="head"><div><h1>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc(K.me.full_name)}</h1>
-      <div class="muted">${K.date(new Date())}</div></div>
+    main.innerHTML = `<div class="head"><div><h1>${h >= K.DAY_HOUR && h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc(K.me.full_name)}</h1>
+      <div class="muted">${K.date(K.today())}</div></div>
       <div class="chips" id="per">${K.PERIODS.map(([k, t]) => `<button class="chip ${k === period ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div></div>
       <div class="row" style="margin-bottom:16px">
         <a class="btn pri" href="#sale">${K.I.sale} بيع جديد</a>
@@ -108,7 +106,7 @@
           <div class="between"><span class="muted">القيمة بالتكلفة</span><b>${sar(st.value_cost)}</b></div>
           <div class="between"><span class="muted">ربح متوقع</span><b class="pos" style="color:var(--green)">${sar(st.value_price - st.value_cost)}</b></div>` : ''}</div>
       </div>
-      ${pr ? `<div class="card" style="margin-top:14px"><div class="between"><h2 style="margin:0">حساب ${new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long' })}</h2><a href="#expenses/monthly" class="small">المصروفات</a></div>
+      ${pr ? `<div class="card" style="margin-top:14px"><div class="between"><h2 style="margin:0">حساب ${K.today().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { month: 'long' })}</h2><a href="#expenses/monthly" class="small">المصروفات</a></div>
         <div class="total-box"><span>ربح الشهر حتى اليوم</span><span>${sar(pr.month)}</span></div>
         <div class="total-box"><span>مصروفات الشهر كاملة</span><span>${pr.month_expenses > 0 ? '− ' : ''}${sar(pr.month_expenses)}</span></div>
         <div class="total-box big"><span>الباقي</span><span style="color:${pr.month >= pr.month_expenses ? 'var(--green)' : 'var(--red)'}">${sar(pr.month - pr.month_expenses)}</span></div></div>` : ''}

@@ -31,7 +31,7 @@
     let off = 0, seq = 0;
     main.innerHTML = `<div class="head"><h1>تحليل الأصناف</h1></div><div id="an"><div class="loading">جاري التحميل…</div></div>`;
     const load = async () => {
-      const my = ++seq, t = new Date(), m = off ? new Date(t.getFullYear(), t.getMonth() - off, 1) : null;
+      const my = ++seq, t = K.today(), m = off ? new Date(t.getFullYear(), t.getMonth() - off, 1) : null;
       const d = await K.rpc('item_report', { p_month: m ? `${m.getFullYear()}-${pad(m.getMonth() + 1)}-01` : null });
       if (!alive() || my !== seq) return;
       const by = k => d.items.filter(x => x.state === k), val = l => l.reduce((a, x) => a + Number(x.stock_value), 0);

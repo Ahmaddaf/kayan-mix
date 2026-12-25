@@ -86,8 +86,8 @@
 
   // ───────── activity log
   K.views.log = async main => {
-    const d = new Date(); const to = d.toISOString().slice(0, 10);
-    d.setDate(d.getDate() - 30); const from = d.toISOString().slice(0, 10);
+    const d = K.today(); const to = K.dayKey(d);
+    d.setDate(d.getDate() - 30); const from = K.dayKey(d);
     let kind = 'all';
     main.innerHTML = `<div class="head"><h1>سجل العمليات</h1></div>
       <div class="row" style="margin-bottom:12px"><div class="chips" id="kc">${[['all', 'الكل'], ['sale', 'مبيعات'], ['purchase', 'مشتريات'], ['tradein', 'استبدال ومستعمل'], ['job', 'صيانة'], ['expense', 'مصروفات']]
@@ -96,8 +96,7 @@
         <label class="field"><span>إلى</span><input type="date" id="to" value="${to}"></label></div>
       <div class="card"><div id="sum" class="muted small" style="margin-bottom:6px"></div><div class="list" id="list"><div class="loading">…</div></div></div>`;
     const load = async () => {
-      const fr = new Date(main.querySelector('#fr').value + 'T00:00:00'), t = new Date(main.querySelector('#to').value + 'T00:00:00');
-      t.setDate(t.getDate() + 1);
+      const fr = K.dayStart(K.dayOf(main.querySelector('#fr').value)), t = K.dayStart(K.dayOf(main.querySelector('#to').value), 1);
       let q = sb().from('activity').select('*').gte('created_at', fr.toISOString()).lt('created_at', t.toISOString())
         .order('created_at', { ascending: false }).limit(500);
       if (kind !== 'all') q = q.eq('kind', kind);
@@ -117,7 +116,7 @@
     const owner = K.isOwner();
     await K.loadProfiles();
     const s = K.settings;
-    const d = new Date(); const to = d.toISOString().slice(0, 10); d.setDate(1); const from = d.toISOString().slice(0, 10);
+    const d = K.today(); const to = K.dayKey(d); d.setDate(1); const from = K.dayKey(d);
     main.innerHTML = `<div class="head"><h1>الإعدادات</h1><button class="btn danger" id="out">تسجيل الخروج</button></div>
       <div class="grid g2">
       <div class="card stack"><h2>بيانات المحل</h2>
@@ -186,8 +185,7 @@
   });
   const exportXlsx = async (fromD, toD) => {
     await loadXlsx();
-    const fr = new Date(fromD + 'T00:00:00').toISOString(), t0 = new Date(toD + 'T00:00:00'); t0.setDate(t0.getDate() + 1);
-    const to = t0.toISOString();
+    const fr = K.dayStart(K.dayOf(fromD)).toISOString(), to = K.dayStart(K.dayOf(toD), 1).toISOString();
     const inRange = (tbl, sel = '*', col = 'created_at') => K.all(() => sb().from(tbl).select(sel).gte(col, fr).lt(col, to).order(col));
     const [sales, purchases, tradeins, jobs, moves, expenses] = await Promise.all([inRange('sales'), inRange('purchases'), inRange('tradeins'), inRange('jobs_view'), inRange('stock_moves'),
       K.all(() => sb().from('expenses').select('*').gte('expense_date', fromD).lte('expense_date', toD).order('expense_date'))]);

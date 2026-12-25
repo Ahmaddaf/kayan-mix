@@ -5,9 +5,7 @@
   const LOC = 'ar-SA-u-ca-gregory-nu-latn';
   const TABS = [['day', 'اليوم'], ['week', '7 أيام'], ['month', 'شهر'], ['quarter', 'ربع سنة'], ['year', 'سنة'], ['all', 'تراكمي']];
   const QN = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
-  const pad = v => String(v).padStart(2, '0');
-  const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const key = K.dayKey, day = K.dayOf;
   const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const fmt = (d, o) => d.toLocaleDateString(LOC, o);
   const span = (a, b) => key(a) === key(b) ? fmt(a, { day: 'numeric', month: 'long' })
@@ -17,7 +15,7 @@
 
   // dates of a period, `off` periods back
   const period = (p, off) => {
-    const t = new Date(), y = t.getFullYear(), m = t.getMonth();
+    const t = K.today(), y = t.getFullYear(), m = t.getMonth();
     if (p === 'day') {
       const from = add(t, -off);
       return { from, to: add(from, 1), title: off === 0 ? 'اليوم' : off === 1 ? 'أمس' : fmt(from, { weekday: 'long' }), sub: fmt(from, { day: 'numeric', month: 'long' }) };

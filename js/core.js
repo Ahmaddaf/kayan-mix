@@ -20,6 +20,17 @@ window.K = (() => {
   K.sar = n => `<span class="num">${K.money(n)}</span> <small>ر.س</small>`;
   K.sarT = n => `${K.money(n)} ر.س`;
   const LOC = 'ar-SA-u-ca-gregory-nu-latn';
+  // the shop's day runs from 9 in the morning to 2 at night, so the date changes at 5 in the morning (same hour in sql/011)
+  K.DAY_HOUR = 5;
+  K.today = () => { const d = new Date(Date.now() - K.DAY_HOUR * 3600000); d.setHours(0, 0, 0, 0); return d; };
+  K.dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  K.dayStart = (d, plus = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus, K.DAY_HOUR);   // the moment that day begins
+  // the shop's day runs from 9 in the morning to 2 at night, so the date changes at 5 in the morning (same hour in sql/011)
+  K.DAY_HOUR = 5;
+  K.today = () => { const d = new Date(Date.now() - K.DAY_HOUR * 3600000); d.setHours(0, 0, 0, 0); return d; };
+  K.dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  K.dayStart = (d, plus = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus, K.DAY_HOUR);   // the moment that day begins
+  K.dayOf = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
   K.date = d => d ? new Date(d).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   K.dt = d => d ? new Date(d).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
   K.uid = () => (crypto.randomUUID ? crypto.randomUUID() :
