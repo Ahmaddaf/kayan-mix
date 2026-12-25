@@ -11,7 +11,7 @@
   };
   K.PERIODS = [['today', 'اليوم'], ['week', '7 أيام'], ['month', 'هذا الشهر'], ['year', 'هذه السنة']];
 
-  K.actLink = a => ({ sale: `#receipt/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}`, expense: `#expense/${a.id}` })[a.kind];
+  K.actLink = a => ({ sale: `#receipt/${a.id}`, return: `#receipt/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}`, expense: `#expense/${a.id}` })[a.kind];
   K.actItem = a => {
     const [label, ch] = K.KIND[a.kind];
     return `<a class="item" href="${K.actLink(a)}"><span class="ico ${a.kind}">${ch}</span>
@@ -21,11 +21,11 @@
   };
 
   const bars = (obj, order, fees = {}) => {
-    const rows = order.filter(k => Number(obj[k]) > 0).map(k => [k, Number(obj[k])]);
+    const rows = order.filter(k => Number(obj[k])).map(k => [k, Number(obj[k])]);
     const max = Math.max(1, ...rows.map(r => r[1]));
     return rows.length ? `<div class="bars">${rows.map(([k, v]) => `<div class="bar"><div class="top2"><span>${K.METHODS[k] || k}</span><b>${sar(v)}</b></div>
-      <div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(1)}%;${k === 'tradein' ? 'background:var(--gold)' : ''}"></div></div>
-      ${fees[k] > 0 ? `<div class="small muted">الصافي بعد العمولة ${sar(v - fees[k])}</div>` : ''}</div>`).join('')}</div>`
+      <div class="track"><div class="fill" style="width:${(Math.max(0, v) / max * 100).toFixed(1)}%;${k === 'tradein' ? 'background:var(--gold)' : ''}"></div></div>
+      ${Number(fees[k]) ? `<div class="small muted">الصافي بعد العمولة ${sar(v - fees[k])}</div>` : ''}</div>`).join('')}</div>`
       : '<div class="empty">لا توجد مدفوعات في هذه الفترة</div>';
   };
 
@@ -46,7 +46,7 @@
     }
     const max = Math.max(1, ...cols.map(c => c.v));
     return `<div class="cols">${cols.map(c => `<div class="c" title="${esc(c.l)}: ${money(c.v)} ر.س">
-      <i class="${c.today ? 'today' : ''}" style="height:${(c.v / max * 100).toFixed(1)}%"></i><span>${esc(c.l)}</span></div>`).join('')}</div>`;
+      <i class="${c.today ? 'today' : ''}" style="height:${(Math.max(0, c.v) / max * 100).toFixed(1)}%"></i><span>${esc(c.l)}</span></div>`).join('')}</div>`;
   };
 
   K.views.home = async (main, arg, alive) => {
@@ -79,7 +79,7 @@
           `<a href="#reports/${k === 'today' ? 'day' : k}"><span>${t}</span><b style="color:${pr[k] >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(pr[k])}</b></a>`).join('')}</div></div>` : ''}
       <div class="grid g4">
         <a class="card kpi main" href="#log"><span class="lbl">المبيعات</span><span class="val">${sar(s.total)}</span>
-          <span class="sub"><span class="num">${s.count}</span> فاتورة${owner && s.profit != null ? ` · ربح <b class="num">${money(s.profit)}</b>${margin != null ? ` (<span class="num">${margin}%</span>)` : ''}` : ''}</span></a>
+          <span class="sub"><span class="num">${s.count}</span> فاتورة${s.returns > 0 ? ` · مسترجع <span class="num">${money(s.returns)}</span>` : ''}${owner && s.profit != null ? ` · ربح <b class="num">${money(s.profit)}</b>${margin != null ? ` (<span class="num">${margin}%</span>)` : ''}` : ''}</span></a>
         <a class="card kpi" href="#jobs"><span class="lbl">مصنعية الصيانة</span><span class="val">${sar(j.revenue)}</span>
           <span class="sub"><span class="num">${j.delivered}</span> صيانة · القطع ضمن المبيعات</span></a>
         <a class="card kpi" href="#tradein"><span class="lbl">الاستبدال والمستعمل</span><span class="val">${sar(t.value)}</span>

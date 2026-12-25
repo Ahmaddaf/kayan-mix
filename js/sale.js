@@ -210,6 +210,8 @@
       K.q(sb.from('sale_items').select('*').eq('sale_id', id).order('id')),
       K.q(sb.from('sale_payments').select('*').eq('sale_id', id).order('id')),
       K.q(sb.from('tradeins').select('*').eq('sale_id', id))]);
+    if (sale.return_of) return K.returnReceipt(main, sale, items, pays);
+    const rets = await K.returnsOf(id), whole = items.length && items.every(i => (rets.back[i.id] || 0) >= i.qty);
     let profit = null;
     const fees = pays.filter(p => Number(p.fee) > 0), fee = fees.reduce((a, p) => a + Number(p.fee), 0);
     if (K.isOwner() && items.length) {
@@ -217,7 +219,7 @@
       const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
       profit = items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) - Number(sale.discount) - fee;
     }
-    const tr = trs[0], warranty = await K.warranty(items);
+    const tr = trs[0], warranty = whole ? { html: '', text: '' } : await K.warranty(items);
     const body = `<div class="receipt">${K.receiptHead()}<hr>
       <div class="c"><b>إيصال بيع</b> — <span class="num">${esc(sale.no)}</span><br><span class="small">${K.dt(sale.created_at)}</span></div>
       ${sale.customer_name ? `<div>العميل: ${esc(sale.customer_name)} ${sale.customer_phone ? `<span class="num">${esc(sale.customer_phone)}</span>` : ''}</div>` : ''}
@@ -228,6 +230,7 @@
         <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(sale.total)} ر.س</b></td></tr>
         ${pays.map(p => `<tr><td>${K.METHODS[p.method]}</td><td class="r num">${money(p.amount)}</td></tr>`).join('')}</table>
       ${tr ? `<hr><div class="small">اسكوتر مستلم بالاستبدال: ${esc(tr.device)} — <span class="num">${money(tr.value)}</span> ر.س</div>` : ''}
+      ${rets.list.length ? `<hr><div class="c"><b>${whole ? 'فاتورة مسترجعة' : 'استرجاع جزئي'}</b><br>رجع للعميل <span class="num">${money(rets.total)}</span> ر.س <span class="small num">(${rets.list.map(r => esc(r.no)).join('، ')})</span></div>` : ''}
       ${warranty.html}
       ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}
       <div class="c small" style="margin-top:8px">شكراً لزيارتكم</div></div>`;
@@ -239,18 +242,20 @@
       <div class="row"><a class="btn pri" href="#sale">${K.I.plus} بيع جديد</a></div></div>
       <div class="split"><div>${body}</div>
         <div class="card stack"><div class="row"><button class="btn" id="pr">${K.I.print} طباعة</button>
-          ${sale.customer_phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(K.waLink(sale.customer_phone, waText))}">${K.I.wa} واتساب</a>` : ''}</div>
+          ${sale.customer_phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(K.waLink(sale.customer_phone, waText))}">${K.I.wa} واتساب</a>` : ''}
+          ${K.isOwner() && items.length && !whole ? `<a class="btn" id="ret" href="#return/${sale.id}">استرجاع</a>` : ''}</div>
           ${fees.map(p => `<div class="between"><span class="muted">عمولة ${K.METHODS[p.method]}</span><span>− ${sar(p.fee)}</span></div>`).join('')}
           ${fee ? `<div class="between"><span class="muted">الصافي للمحل</span><b>${sar(Number(sale.total) - fee)}</b></div>` : ''}
-          ${profit != null ? `<div class="between"><span class="muted">ربح الفاتورة</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>` : ''}
+          ${profit != null ? `<div class="between"><span class="muted">ربح الفاتورة${rets.list.length ? ' قبل الاسترجاع' : ''}</span><b style="color:${profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(profit)}</b></div>` : ''}
           ${sale.notes ? `<div><span class="muted">ملاحظة:</span> ${esc(sale.notes)}</div>` : ''}
           ${tr ? `<a class="btn gold" href="#tradein/${tr.id}">الاسكوتر المستعمل ${esc(tr.no)}</a>` : ''}
           ${sale.job_id ? `<a class="btn" href="#job/${sale.job_id}">${K.I.jobs} عملية الصيانة</a>` : ''}
+          ${K.returnLinks(rets)}
           ${K.isOwner() && !sale.job_id ? '<button class="btn danger" id="void">حذف الفاتورة</button>' : ''}</div></div>`;
     main.querySelector('#pr').onclick = () => K.print(body);
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      if (!(await K.ask('حذف الفاتورة وإرجاع المنتجات للمخزون؟', { ok: 'حذف', danger: true }))) return;
+      if (!(await K.ask(rets.list.length ? 'حذف الفاتورة والاسترجاع المسجل عليها؟' : 'حذف الفاتورة وإرجاع المنتجات للمخزون؟', { ok: 'حذف', danger: true }))) return;
       await K.busy(v, async () => { await K.rpc('void_sale', { p_id: sale.id, p_reason: '' }); K.toast('حُذفت الفاتورة'); await K.loadProducts(); K.goneTo('#log'); });
     };
   };

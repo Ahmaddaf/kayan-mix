@@ -73,10 +73,10 @@
       const { lines, jobs, t, items } = pick(), box = main.querySelector('#out');
       const kv = (a, b, c = '') => `<div class="total-box ${c}"><span>${a}</span><span>${b}</span></div>`;
       box.innerHTML = `<div class="split"><div class="card"><h2>${esc(label())}<br><small class="muted">${esc(secName())}</small></h2>
-          ${kv('المبيعات', sar(t.sales))}${jobs.length || !st.cat ? kv('مصنعية الصيانة', sar(t.labor)) : ''}${kv('التكلفة', '− ' + sar(t.cost))}${t.fee ? kv('عمولة تابي وتمارا', '− ' + sar(t.fee)) : ''}
+          ${kv('المبيعات', sar(t.sales))}${jobs.length || !st.cat ? kv('مصنعية الصيانة', sar(t.labor)) : ''}${kv('التكلفة', K.minus(t.cost))}${t.fee ? kv('عمولة تابي وتمارا', K.minus(t.fee)) : ''}
           ${kv('الربح', `<span style="color:${t.profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(t.profit)}</span>`, 'big')}</div>
         <div class="stack"><div class="card"><h2>${grouped() ? 'المبيعات بالصنف' : 'المبيعات'}</h2>${!lines.length ? '<div class="empty">لا مبيعات</div>' : `<table class="rep fix"><thead><tr><th>الصنف</th><th>العدد</th><th>المبلغ</th><th>الربح</th></tr></thead><tbody>
-          ${(grouped() ? items : lines).map(x => `<tr><td>${esc(x.name)}${grouped() ? '' : `<br><small class="muted">${esc(x.no)} · ${isDay() ? time(x.at) : dmy(x.day)}</small>`}</td><td class="num">${x.qty}</td><td class="num">${round(x.total)}</td><td class="num">${round(x.total - x.cost - x.fee)}</td></tr>`).join('')}
+          ${(grouped() ? items : lines).map(x => `<tr><td>${esc(x.name)}${x.ret ? ' <b>(استرجاع)</b>' : ''}${grouped() ? '' : `<br><small class="muted">${esc(x.no)} · ${isDay() ? time(x.at) : dmy(x.day)}</small>`}</td><td class="num">${x.qty}</td><td class="num">${round(x.total)}</td><td class="num">${round(x.total - x.cost - x.fee)}</td></tr>`).join('')}
           <tr><td><b>المجموع</b></td><td class="num"><b>${money(t.qty)}</b></td><td class="num"><b>${round(t.sales)}</b></td><td class="num"><b>${round(t.sales - t.cost - sum(lines, 'fee'))}</b></td></tr></tbody></table>`}</div>
         ${jobs.length ? `<div class="card"><h2>الصيانة</h2><table class="rep fix"><thead><tr><th>الاسكوتر</th><th>المصنعية</th><th>القطع</th></tr></thead><tbody>
           ${jobs.map(j => `<tr><td>${esc(j.device)}<br><small class="muted">${esc(j.problem)}</small></td><td class="num">${round(j.labor)}</td><td class="num">${round(j.parts)}</td></tr>`).join('')}
@@ -102,7 +102,7 @@
           { kind: 'total', c: ['', 'المجموع', '', money(t.qty), round(t.sales), round(t.cost), round(sum(lines, 'fee')), round(t.sales - t.cost - sum(lines, 'fee'))] }] });
       else if (lines.length) tables.push({ title: 'المبيعات',
         cols: [{ t: 'م', w: 8, num: 1 }, { t: day ? 'الوقت' : 'التاريخ', w: day ? 18 : 15 }, { t: 'الفاتورة', w: 18, num: 1 }, { t: 'الصنف', w: day ? 47 : 50 }, { t: 'العدد', w: 11, num: 1 }, { t: 'السعر', w: 18, num: 1 }, { t: 'المبلغ', w: 19, num: 1 }, { t: 'التكلفة', w: 19, num: 1 }, { t: 'الربح', w: 17, num: 1 }, { t: 'الدفع', w: 16 }],
-        rows: [...lines.map((x, i) => ({ c: [i + 1, when(x), x.no, x.name + (x.job ? ' (صيانة)' : ''), x.qty, round(x.price), round(x.total), round(x.cost), round(x.total - x.cost - x.fee), pay(x.pay)] })),
+        rows: [...lines.map((x, i) => ({ c: [i + 1, when(x), x.no, x.name + (x.ret ? ` (استرجاع: ${x.ret})` : x.job ? ' (صيانة)' : ''), x.qty, round(x.price), round(x.total), round(x.cost), round(x.total - x.cost - x.fee), pay(x.pay)] })),
           { kind: 'total', c: ['', '', '', 'المجموع', money(t.qty), '', round(t.sales), round(t.cost), round(t.sales - t.cost - sum(lines, 'fee')), ''] }] });
       if (jobs.length) tables.push({ title: 'الصيانة',
         cols: [{ t: 'م', w: 8, num: 1 }, { t: day ? 'الوقت' : 'التاريخ', w: 21 }, { t: 'الرقم', w: 19, num: 1 }, { t: 'الاسكوتر', w: 38 }, { t: 'العطل', w: 46 }, { t: 'المصنعية', w: 20, num: 1 }, { t: 'قطع الغيار', w: 20, num: 1 }, { t: 'الدفع', w: 18 }],

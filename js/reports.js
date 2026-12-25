@@ -30,7 +30,7 @@
     if (p === 'year') return { from: new Date(y - off, 0, 1), to: new Date(y - off + 1, 0, 1), title: `سنة ${y - off}` };
     return { from: null, to: null, title: 'من البداية إلى اليوم' };
   };
-  const F = ['sales_n', 'sales', 'cogs', 'fees', 'jobs_n', 'labor', 'profit'];
+  const F = ['sales_n', 'sales', 'cogs', 'fees', 'jobs_n', 'labor', 'profit', 'returns'];
   const sum = rows => F.reduce((o, k) => (o[k] = rows.reduce((a, r) => a + Number(r[k]), 0), o), {});
   // rows of the breakdown: days of a week, weeks of a month, or months with their expenses
   const group = (p, days, exp) => {
@@ -47,7 +47,7 @@
     if (byMonth) exp.forEach(x => { slot(x.month.slice(0, 7), month(day(x.month))).exp += Number(x.amount); });
     let cum = 0;
     return [...g.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, x]) => { const t = sum(x.rows); cum += t.profit - x.exp; return { label: x.label, exp: x.exp, ...t, cum }; })
-      .filter(t => t.sales_n || t.jobs_n || t.exp || t.fees);
+      .filter(t => t.sales_n || t.jobs_n || t.exp || t.fees || t.returns);
   };
 
   K.views.reports = async (main, arg, alive) => {
@@ -65,7 +65,7 @@
       const cats = Object.entries(d.expenses.reduce((o, x) => (o[x.category] = (o[x.category] || 0) + Number(x.amount), o), {})).sort((a, b) => b[1] - a[1]);
       const exp = cats.reduce((a, x) => a + x[1], 0), left = s.profit - exp;
       const whole = v => money(Math.round(v)), cell = (v, c) => `<td class="num" ${c ? col(v) : ''}>${whole(v)}</td>`;
-      const line = (t, v, sign, extra = '') => `<div class="total-box"><span>${t}${extra ? ` <small class="muted">${extra}</small>` : ''}</span><span>${sign && v ? sign + ' ' : ''}${sar(v)}</span></div>`;
+      const line = (t, v, sign, extra = '') => `<div class="total-box"><span>${t}${extra ? ` <small class="muted">${extra}</small>` : ''}</span><span>${sign === '−' && v ? K.minus(v) : `${sign && v ? sign + ' ' : ''}${sar(v)}`}</span></div>`;
       const canPrev = r.from && d.first && key(r.from) > d.first;
       main.querySelector('#rep').innerHTML = `<div class="split"><div class="card">
           <div class="between">${r.from ? `<button class="btn sm" id="prev" ${canPrev ? '' : 'disabled'}>السابق</button>` : '<span></span>'}
@@ -73,7 +73,7 @@
               ${!r.from && d.first ? `<div class="small muted">منذ ${K.date(day(d.first))}</div>` : ''}</div>
             ${r.from ? `<button class="btn sm" id="next" ${off ? '' : 'disabled'}>التالي</button>` : '<span></span>'}</div>
           <div class="net"><span class="muted">الربح</span><b ${col(s.profit)}>${sar(s.profit)}</b></div>
-          ${line('المبيعات', s.sales, '', `${money(s.sales_n)} فاتورة`)}
+          ${line('المبيعات', s.sales, '', `${money(s.sales_n)} فاتورة${s.returns > 0 ? `، بعد خصم مسترجع ${money(s.returns)}` : ''}`)}
           ${line('مصنعية الصيانة', s.labor, '+', `${money(s.jobs_n)} صيانة`)}
           ${line('تكلفة البضاعة', s.cogs, '−')}
           ${line('عمولة تابي وتمارا', s.fees, '−')}
@@ -90,7 +90,7 @@
             : `<table class="rep"><thead><tr><th>${p === 'month' ? 'الأيام' : 'اليوم'}</th><th>المبيعات</th><th>الربح</th><th>التراكمي</th></tr></thead>
               <tbody>${rows.map(x => `<tr><td>${x.label}</td>${cell(x.sales)}${cell(x.profit, true)}<td class="num"><b>${whole(x.cum)}</b></td></tr>`).join('')}</tbody></table>`}</div>`}
         ${d.payments.length ? `<div class="card"><h2>طرق الدفع</h2><div class="list">${d.payments.map(x => `<div class="item" style="cursor:default"><div class="grow"><div class="t">${K.METHODS[x.method] || x.method}</div>
-            ${x.fee > 0 ? `<div class="s">${sar(x.amount)} − عمولة ${sar(x.fee)}</div>` : ''}</div><b>${sar(x.amount - x.fee)}</b></div>`).join('')}</div></div>` : ''}
+            ${Number(x.fee) ? `<div class="s">${sar(x.amount)} − عمولة ${sar(x.fee)}</div>` : ''}</div><b>${sar(x.amount - x.fee)}</b></div>`).join('')}</div></div>` : ''}
         ${d.top.length ? `<div class="card"><h2>الأكثر ربحاً</h2><div class="list">${d.top.map(x => `<div class="item" style="cursor:default"><div class="grow"><div class="t">${esc(x.name)}</div>
             <div class="s"><span class="num">${x.qty}</span> قطعة · مبيعات ${sar(x.net)}</div></div><b ${col(x.profit)}>${sar(x.profit)}</b></div>`).join('')}</div></div>` : ''}</div></div>`;
       const go = n => () => { off += n; load().catch(err => K.toast(K.errText(err), true)); };

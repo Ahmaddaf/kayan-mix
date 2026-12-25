@@ -18,6 +18,7 @@ window.K = (() => {
   K.n = v => { const x = parseFloat(K.digits(v)); return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0; };
   K.money = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
   K.sar = n => `<span class="num">${K.money(n)}</span> <small>ر.س</small>`;
+  K.minus = n => `${Number(n) < 0 ? '+' : '−'} ${K.sar(Math.abs(n || 0))}`;    // a deduction; returns can turn it round
   K.sarT = n => `${K.money(n)} ر.س`;
   const LOC = 'ar-SA-u-ca-gregory-nu-latn';
   // the shop's day runs from 9 in the morning to 2 at night, so the date changes at 5 in the morning (same hour in sql/011)
@@ -72,7 +73,7 @@ window.K = (() => {
   K.jobBadge = s => `<span class="badge b-${(K.JOB[s] || ['', 'gray'])[1]}">${K.esc((K.JOB[s] || [s])[0])}</span>`;
   K.CATEGORIES = ['سكوترات كهربائية', 'دبابات كهربائية', 'سيارات أطفال كهربائية', 'ألعاب أطفال', 'بطاريات', 'شواحن',
     'محركات', 'كنترولرات', 'شاشات وعدادات', 'إطارات وتيوبات', 'فرامل', 'قطع غيار', 'إكسسوارات', 'أخرى'];
-  K.KIND = { sale: ['بيع', 'ب'], purchase: ['شراء', 'ش'], tradein: ['استبدال', 'س'], job: ['صيانة', 'ص'], expense: ['مصروف', 'م'] };
+  K.KIND = { sale: ['بيع', 'ب'], return: ['استرجاع', 'ر'], purchase: ['شراء', 'ش'], tradein: ['استبدال', 'س'], job: ['صيانة', 'ص'], expense: ['مصروف', 'م'] };
 
   const P = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"';
   K.I = {
@@ -366,7 +367,7 @@ window.K = (() => {
     checkNew();
     const [name, arg] = (location.hash.slice(1) || 'home').split('/');
     const view = K.views[name] || K.views.home;
-    const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', purchase: 'purchase', tradein: 'tradein',
+    const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', return: 'log', purchase: 'purchase', tradein: 'tradein',
       product: 'products', expense: 'expenses', more: 'more' }[name] || name;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === base ||
       (a.dataset.nav === 'more' && ['reports', 'items', 'sheets', 'stock', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));

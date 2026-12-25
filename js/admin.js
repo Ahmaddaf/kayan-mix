@@ -2,7 +2,7 @@
 (() => {
   const { esc, sar, money, n } = K;
   const sb = () => K.sb;
-  const REASON = { opening: 'رصيد افتتاحي', purchase: 'شراء', purchase_void: 'إلغاء شراء', sale: 'بيع', sale_void: 'إلغاء بيع',
+  const REASON = { opening: 'رصيد افتتاحي', purchase: 'شراء', purchase_void: 'إلغاء شراء', sale: 'بيع', sale_void: 'إلغاء بيع', sale_return: 'استرجاع', tradein_return: 'رجع لصاحبه (استرجاع)',
     tradein: 'استبدال / شراء مستعمل', tradein_void: 'إلغاء استبدال', repair_part: 'قطعة صيانة', repair_part_return: 'إرجاع قطعة صيانة', adjust: 'تسوية جرد' };
   const REF = { sale: '#receipt/', purchase: '#purchase/', tradein: '#tradein/', job: '#job/' };
 
@@ -90,7 +90,7 @@
     d.setDate(d.getDate() - 30); const from = K.dayKey(d);
     let kind = 'all';
     main.innerHTML = `<div class="head"><h1>سجل العمليات</h1></div>
-      <div class="row" style="margin-bottom:12px"><div class="chips" id="kc">${[['all', 'الكل'], ['sale', 'مبيعات'], ['purchase', 'مشتريات'], ['tradein', 'استبدال ومستعمل'], ['job', 'صيانة'], ['expense', 'مصروفات']]
+      <div class="row" style="margin-bottom:12px"><div class="chips" id="kc">${[['all', 'الكل'], ['sale', 'مبيعات'], ['return', 'استرجاع'], ['purchase', 'مشتريات'], ['tradein', 'استبدال ومستعمل'], ['job', 'صيانة'], ['expense', 'مصروفات']]
         .map(([k, t], i) => `<button class="chip ${i ? '' : 'on'}" data-k="${k}">${t}</button>`).join('')}</div></div>
       <div class="row" style="margin-bottom:12px"><label class="field"><span>من</span><input type="date" id="fr" value="${from}"></label>
         <label class="field"><span>إلى</span><input type="date" id="to" value="${to}"></label></div>
@@ -208,7 +208,8 @@
     const pm = id => pays.filter(p => p.sale_id === id).map(p => `${K.METHODS[p.method]} ${p.amount}`).join(' + ');
     const sheets = {
       'المبيعات': sales.map(s => ({ 'الرقم': s.no, 'التاريخ': dt(s.created_at), 'العميل': s.customer_name || '', 'الجوال': s.customer_phone || '',
-        'المجموع': num(s.subtotal), 'الخصم': num(s.discount), 'الإجمالي': num(s.total), 'الدفع': pm(s.id), 'عمولة تابي وتمارا': feeOf(s.id), 'الصافي بعد العمولة': Number(s.total) - feeOf(s.id), 'الربح': profitOf(s), 'قطع صيانة': jNo[s.job_id] || '', 'الموظف': K.who(s.created_by) })),
+        'المجموع': num(s.subtotal), 'الخصم': num(s.discount), 'الإجمالي': num(s.total), 'الدفع': pm(s.id), 'عمولة تابي وتمارا': feeOf(s.id), 'الصافي بعد العمولة': Number(s.total) - feeOf(s.id), 'الربح': profitOf(s), 'قطع صيانة': jNo[s.job_id] || '',
+        'استرجاع من': s.return_of ? sNo[s.return_of]?.no || 'فاتورة سابقة' : '', 'سبب الاسترجاع': s.return_reason || '', 'الموظف': K.who(s.created_by) })),
       'أصناف المبيعات': items.map(i => ({ 'الفاتورة': sNo[i.sale_id]?.no, 'التاريخ': dt(sNo[i.sale_id]?.created_at), 'المنتج': i.name, 'الكمية': i.qty, 'السعر': num(i.price),
         'الإجمالي': num(i.line_total), 'الرقم التسلسلي': i.serial_no || '', 'تكلفة الوحدة': num(cm[i.id] ?? 0), 'الربح قبل الخصم والعمولة': Number(i.line_total) - i.qty * (cm[i.id] || 0) })),
       'المشتريات': purchases.map(p => ({ 'الرقم': p.no, 'التاريخ': dt(p.created_at), 'المورد': p.supplier || '', 'فاتورة المورد': p.invoice_ref || '',

@@ -150,6 +150,7 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;font-weight:700;font-size:14px}
 .ico svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ico.sale{background:var(--red-soft);color:var(--red)}
+.ico.return{background:var(--gold-soft);color:var(--gold)}
 .ico.purchase{background:var(--blue-soft);color:var(--blue)}
 .ico.tradein{background:var(--gold-soft);color:var(--gold)}
 .ico.job{background:var(--green-soft);color:var(--green)}
