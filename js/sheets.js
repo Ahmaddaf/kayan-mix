@@ -7,7 +7,7 @@
   const pay = p => (p || '').split('+').filter(Boolean).map(m => K.METHODS[m] || m).join(' + ');
   const sum = (l, k) => l.reduce((a, x) => a + Number(x[k]), 0);
   const round = v => money(Math.round(v * 100) / 100);
-  const REPAIR = '__repair';
+  const REPAIR = '__repair', EXP = '__exp';
   const st = { from: null, to: null, chip: 'today', cat: '', view: null };       // shared by both pages while the app is open
 
   const PRE = { today: 'اليوم', yesterday: 'أمس', week: '7 أيام', month: 'هذا الشهر', last: 'الشهر السابق' };
@@ -24,11 +24,11 @@
     if (!K.isOwner()) throw new Error('هذه الصفحة لصاحب المحل فقط');
     if (!st.from || st.chip) [st.from, st.to] = preset(st.chip || 'today');
     const cats = [...new Set(K.products.map(p => p.category))].sort((a, b) => a.localeCompare(b, 'ar'));
-    if (!extra && st.cat === REPAIR) st.cat = '';
+    if (!extra && [REPAIR, EXP].includes(st.cat)) st.cat = '';
     main.innerHTML = `<div class="head"><h1>${title}</h1></div>
       <div class="card stack" style="margin-bottom:14px"><div class="chips" id="pre">${Object.entries(PRE).map(([k, t]) => `<button class="chip ${st.chip === k ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
         <div class="pair"><label class="field"><span>من</span><input type="date" id="fr" value="${st.from}"></label><label class="field"><span>إلى</span><input type="date" id="to" value="${st.to}"></label></div>
-        <label class="field"><span>القسم</span><select id="cat"><option value="">كل الأقسام</option>${extra ? `<option value="${REPAIR}" ${st.cat === REPAIR ? 'selected' : ''}>الصيانة</option>` : ''}
+        <label class="field"><span>القسم</span><select id="cat"><option value="">كل الأقسام</option>${extra ? `<option value="${REPAIR}" ${st.cat === REPAIR ? 'selected' : ''}>الصيانة</option><option value="${EXP}" ${st.cat === EXP ? 'selected' : ''}>المصروفات اليومية</option>` : ''}
           ${cats.map(c => `<option ${c === st.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         ${extra || ''}
         <div class="${K.canShare() ? 'pair' : ''}"><button class="btn pri" id="pdf">${K.I.print} تحميل PDF</button>${K.canShare() ? '<button class="btn" id="share">مشاركة PDF</button>' : ''}</div></div>
@@ -53,7 +53,7 @@
     if ($('#share')) $('#share').onclick = e => K.busy(e.currentTarget, async () => K.shareFile(await make()));
   };
   const name = (kind, cat) => `kayan-mix-${kind}-${st.from}${st.to !== st.from ? `_${st.to}` : ''}${cat ? '-section' : ''}.pdf`;
-  const secName = () => st.cat === REPAIR ? 'الصيانة' : st.cat || 'كل الأقسام';
+  const secName = () => st.cat === REPAIR ? 'الصيانة' : st.cat === EXP ? 'المصروفات اليومية' : st.cat || 'كل الأقسام';
 
   // ───────── sales sheet
   K.views.sheets = async (main, arg, alive) => {
@@ -63,29 +63,34 @@
       const lines = d.lines.filter(x => !st.cat || (st.cat === REPAIR ? x.job : x.cat === st.cat)), jobs = !st.cat || st.cat === REPAIR ? d.jobs : [];
       const t = { sales: sum(lines, 'total'), cost: sum(lines, 'cost'), fee: sum(lines, 'fee') + sum(jobs, 'fee'), labor: sum(jobs, 'labor'), qty: sum(lines, 'qty') };
       t.profit = t.sales + t.labor - t.cost - t.fee;
+      const exps = !st.cat || st.cat === EXP ? d.exps : []; t.exp = sum(exps, 'amount');
       const items = Object.values(lines.reduce((o, x) => {
         const k = x.pid || x.name, i = o[k] = o[k] || { name: x.name, cat: x.cat, qty: 0, total: 0, cost: 0, fee: 0 };
         i.qty += x.qty; ['total', 'cost', 'fee'].forEach(f => { i[f] += Number(x[f]); }); return o;
       }, {})).map(i => ({ ...i, profit: i.total - i.cost - i.fee })).sort((a, b) => b.total - a.total);
-      return { lines, jobs, t, items };
+      return { lines, jobs, t, items, exps };
     };
     const draw = () => {
-      const { lines, jobs, t, items } = pick(), box = main.querySelector('#out');
+      const { lines, jobs, t, items, exps } = pick(), only = st.cat === EXP, box = main.querySelector('#out');
       const kv = (a, b, c = '') => `<div class="total-box ${c}"><span>${a}</span><span>${b}</span></div>`;
       box.innerHTML = `<div class="split"><div class="card"><h2>${esc(label())}<br><small class="muted">${esc(secName())}</small></h2>
-          ${kv('المبيعات', sar(t.sales))}${jobs.length || !st.cat ? kv('مصنعية الصيانة', sar(t.labor)) : ''}${kv('التكلفة', K.minus(t.cost))}${t.fee ? kv('عمولة تابي وتمارا', K.minus(t.fee)) : ''}
-          ${kv('الربح', `<span style="color:${t.profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(t.profit)}</span>`, 'big')}</div>
-        <div class="stack"><div class="card"><h2>${grouped() ? 'المبيعات بالصنف' : 'المبيعات'}</h2>${!lines.length ? '<div class="empty">لا مبيعات</div>' : `<table class="rep fix"><thead><tr><th>الصنف</th><th>العدد</th><th>المبلغ</th><th>الربح</th></tr></thead><tbody>
+          ${only ? kv('المصروفات اليومية', sar(t.exp), 'big') : `${kv('المبيعات', sar(t.sales))}${jobs.length || !st.cat ? kv('مصنعية الصيانة', sar(t.labor)) : ''}${kv('التكلفة', K.minus(t.cost))}${t.fee ? kv('عمولة تابي وتمارا', K.minus(t.fee)) : ''}
+          ${kv('الربح', `<span style="color:${t.profit >= 0 ? 'var(--green)' : 'var(--red)'}">${sar(t.profit)}</span>`, 'big')}${!st.cat ? kv('المصروفات اليومية <small class="muted">لوحدها، غير مخصومة من الربح</small>', sar(t.exp)) : ''}`}</div>
+        <div class="stack">${only ? '' : `<div class="card"><h2>${grouped() ? 'المبيعات بالصنف' : 'المبيعات'}</h2>${!lines.length ? '<div class="empty">لا مبيعات</div>' : `<table class="rep fix"><thead><tr><th>الصنف</th><th>العدد</th><th>المبلغ</th><th>الربح</th></tr></thead><tbody>
           ${(grouped() ? items : lines).map(x => `<tr><td>${esc(x.name)}${x.ret ? ' <b>(استرجاع)</b>' : ''}${grouped() ? '' : `<br><small class="muted">${esc(x.no)} · ${isDay() ? time(x.at) : dmy(x.day)}</small>`}</td><td class="num">${x.qty}</td><td class="num">${round(x.total)}</td><td class="num">${round(x.total - x.cost - x.fee)}</td></tr>`).join('')}
-          <tr><td><b>المجموع</b></td><td class="num"><b>${money(t.qty)}</b></td><td class="num"><b>${round(t.sales)}</b></td><td class="num"><b>${round(t.sales - t.cost - sum(lines, 'fee'))}</b></td></tr></tbody></table>`}</div>
+          <tr><td><b>المجموع</b></td><td class="num"><b>${money(t.qty)}</b></td><td class="num"><b>${round(t.sales)}</b></td><td class="num"><b>${round(t.sales - t.cost - sum(lines, 'fee'))}</b></td></tr></tbody></table>`}</div>`}
         ${jobs.length ? `<div class="card"><h2>الصيانة</h2><table class="rep fix"><thead><tr><th>الاسكوتر</th><th>المصنعية</th><th>القطع</th></tr></thead><tbody>
           ${jobs.map(j => `<tr><td>${esc(j.device)}<br><small class="muted">${esc(j.problem)}</small></td><td class="num">${round(j.labor)}</td><td class="num">${round(j.parts)}</td></tr>`).join('')}
-          <tr><td><b>المجموع</b></td><td class="num"><b>${round(t.labor)}</b></td><td class="num"><b>${round(sum(jobs, 'parts'))}</b></td></tr></tbody></table></div>` : ''}</div></div>`;
+          <tr><td><b>المجموع</b></td><td class="num"><b>${round(t.labor)}</b></td><td class="num"><b>${round(sum(jobs, 'parts'))}</b></td></tr></tbody></table></div>` : ''}
+        ${only || !st.cat ? `<div class="card"><h2>المصروفات اليومية</h2>${!exps.length ? '<div class="empty">لا مصروفات يومية</div>' : `<table class="rep fix"><thead><tr><th>المصروف</th><th>الدفع</th><th>المبلغ</th></tr></thead><tbody>
+          ${exps.map(x => `<tr><td>${esc(x.category)}${x.note ? ` — ${esc(x.note)}` : ''}${isDay() ? '' : `<br><small class="muted">${dmy(x.expense_date)}</small>`}</td><td>${pay(x.pay_method)}</td><td class="num">${round(x.amount)}</td></tr>`).join('')}
+          <tr><td><b>المجموع</b></td><td></td><td class="num"><b>${round(t.exp)}</b></td></tr></tbody></table>`}</div>` : ''}</div></div>`;
     };
     const load = async () => {
-      const my = ++seq, r = await K.rpc('sales_sheet', { p_from: st.from, p_to: next(st.to) });
+      const my = ++seq, [r, exps] = await Promise.all([K.rpc('sales_sheet', { p_from: st.from, p_to: next(st.to) }),
+        K.all(() => K.sb.from('expenses').select('*').eq('kind', 'daily').gte('expense_date', st.from).lte('expense_date', st.to).order('expense_date').order('id'))]);
       if (!alive() || my !== seq) return;
-      d = r; seg(); draw();
+      d = { ...r, exps }; seg(); draw();
     };
     const $ = controls(main, 'تقارير PDF', `<div class="seg" id="vw"><button type="button" data-v="lines">كل فاتورة</button><button type="button" data-v="items">مجمّع بالصنف</button></div>`, load);
     const seg = () => main.querySelectorAll('#vw button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'items') === grouped()));
@@ -93,9 +98,9 @@
     $('#cat').addEventListener('change', () => { st.cat = $('#cat').value; if (d) draw(); });
     files($, async () => {
       if (!d) throw new Error('انتظر التحميل');
-      const { lines, jobs, t, items } = pick(), day = isDay(), tables = [];
+      const { lines, jobs, t, items, exps } = pick(), only = st.cat === EXP, day = isDay(), tables = [];
       const when = x => day ? time(x.at) : dmy(x.day).slice(0, 5);
-      if (!lines.length && !jobs.length) throw new Error('لا توجد عمليات في هذه الفترة');
+      if (!lines.length && !jobs.length && !exps.length) throw new Error('لا توجد عمليات في هذه الفترة');
       if (lines.length && grouped()) tables.push({ title: 'المبيعات بالصنف',
         cols: [{ t: 'م', w: 8, num: 1 }, { t: 'الصنف', w: 52 }, { t: 'القسم', w: 30 }, { t: 'العدد', w: 13, num: 1 }, { t: 'المبلغ', w: 23, num: 1 }, { t: 'التكلفة', w: 23, num: 1 }, { t: 'العمولة', w: 18, num: 1 }, { t: 'الربح', w: 21, num: 1 }],
         rows: [...items.map((x, i) => ({ c: [i + 1, x.name, x.cat, x.qty, round(x.total), round(x.cost), round(x.fee), round(x.profit)] })),
@@ -108,8 +113,12 @@
         cols: [{ t: 'م', w: 8, num: 1 }, { t: day ? 'الوقت' : 'التاريخ', w: 21 }, { t: 'الرقم', w: 19, num: 1 }, { t: 'الاسكوتر', w: 38 }, { t: 'العطل', w: 46 }, { t: 'المصنعية', w: 20, num: 1 }, { t: 'قطع الغيار', w: 20, num: 1 }, { t: 'الدفع', w: 18 }],
         rows: [...jobs.map((j, i) => ({ c: [i + 1, when(j), j.no, j.device, j.problem, round(j.labor), round(j.parts), pay(j.pay)] })),
           { kind: 'total', c: ['', '', '', 'المجموع', '', round(t.labor), round(sum(jobs, 'parts')), ''] }] });
-      return K.pdf({ file: name('sales', st.cat), title: 'تقرير المبيعات', sub: `${label()} — ${secName()}`,
-        boxes: [['المبيعات', sar$(t.sales)], ['مصنعية الصيانة', sar$(t.labor)], ['التكلفة', sar$(t.cost)], ['عمولة تابي وتمارا', sar$(t.fee)], ['الربح', sar$(t.profit), true]], tables });
+      if (exps.length) tables.push({ title: 'المصروفات اليومية',
+        cols: [{ t: 'م', w: 8, num: 1 }, { t: 'التاريخ', w: 24, num: 1 }, { t: 'الرقم', w: 22, num: 1 }, { t: 'النوع', w: 40 }, { t: 'الملاحظة', w: 52 }, { t: 'الدفع', w: 20 }, { t: 'المبلغ', w: 24, num: 1 }],
+        rows: [...exps.map((x, i) => ({ c: [i + 1, dmy(x.expense_date), x.no, x.category, x.note || '', pay(x.pay_method), round(x.amount)] })), { kind: 'total', c: ['', '', '', 'المجموع', '', '', round(t.exp)] }] });
+      if (only) return K.pdf({ file: name('expenses', ''), title: 'المصروفات اليومية', sub: label(), boxes: [['المجموع', sar$(t.exp), true]], tables });
+      return K.pdf({ file: name('sales', st.cat), title: st.cat ? 'تقرير المبيعات' : 'تقرير المبيعات والمصروفات اليومية', sub: `${label()} — ${secName()}`,
+        boxes: [['المبيعات', sar$(t.sales)], ['مصنعية الصيانة', sar$(t.labor)], ['التكلفة', sar$(t.cost)], ['عمولة تابي وتمارا', sar$(t.fee)], ['الربح', sar$(t.profit), true], ...(st.cat ? [] : [['المصروفات اليومية', sar$(t.exp)]])], tables });
     });
     await load();
   };

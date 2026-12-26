@@ -127,6 +127,18 @@
     return new File(parts, doc.file, { type: 'application/pdf' });
   };
 
+  // the same document printed straight to an A4 printer
+  K.printA4 = doc => {
+    const e = K.esc, s = K.settings || {}, cell = (c, v) => c.num ? `<td class="n"><span>${e(v ?? '')}</span></td>` : `<td>${e(v ?? '')}</td>`;
+    K.print(`<div class="a4"><div class="ah"><img src="logo.jpg" alt=""><div><b>${e(s.shop_name || 'كيان مكس')}</b><br>${e([s.address, s.phone].filter(Boolean).join(' · '))}</div>
+        <div class="at"><b>${e(doc.title)}</b><br>${e(doc.sub)}</div></div>
+      <div class="ab">${doc.boxes.map(([t, v, strong]) => `<div class="${strong ? 'on' : ''}">${e(t)}<b>${e(v)}</b></div>`).join('')}</div>
+      ${doc.tables.map(t => `<h3>${e(t.title || '')}</h3><table><colgroup>${t.cols.map(c => `<col style="width:${(c.w / t.cols.reduce((a, x) => a + x.w, 0) * 100).toFixed(2)}%">`).join('')}</colgroup>
+        <thead><tr>${t.cols.map(c => `<th class="${c.num ? 'n' : ''}">${e(c.t)}</th>`).join('')}</tr></thead>
+        <tbody>${t.rows.map(r => `<tr class="${r.kind || ''}">${t.cols.map((c, i) => cell(c, r.c[i])).join('')}</tr>`).join('')}</tbody></table>`).join('')}
+      <div class="af">طُبع ${K.dt(new Date())}</div></div>`, true);
+  };
+
   K.saveFile = f => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);

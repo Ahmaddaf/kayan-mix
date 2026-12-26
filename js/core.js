@@ -89,6 +89,7 @@ window.K = (() => {
     items: `<svg ${P}><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>`,
     reports: `<svg ${P}><path d="M4 20V4M4 20h16M8 16v-4M13 16V8M18 16v-6"/></svg>`,
     expenses: `<svg ${P}><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>`,
+    close: `<svg ${P}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>`,
     installments: `<svg ${P}><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>`,
     settings: `<svg ${P}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
     more: `<svg ${P}><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>`,
@@ -266,7 +267,10 @@ window.K = (() => {
   };
 
   // ───────── print & WhatsApp
-  K.print = html => { document.getElementById('print').innerHTML = html; setTimeout(() => window.print(), 60); };
+  K.print = (html, a4) => {                    // the page is the 80mm roll unless A4 is asked for
+    document.getElementById('pageA4')?.remove();
+    if (a4) document.head.insertAdjacentHTML('beforeend', '<style id="pageA4">@media print{@page{size:A4;margin:10mm}}</style>');
+    document.getElementById('print').innerHTML = html; setTimeout(() => window.print(), 60); };
   // shop warranty, fixed on every printed invoice that holds something from these sections (wording set by the owner)
   const WARRANTY = [[/دباب|سكوتر/, 'ضمان معتمد من المحل يومين فقط على البطارية والمحرك', false],
     [/بطاري/, 'الضمان يومين فقط على البطارية', true]];
@@ -314,7 +318,7 @@ window.K = (() => {
     });
   };
 
-  const NAV_ALL = [['home', 'الرئيسية'], ['reports', 'تقرير الأرباح'], ['sheets', 'تقارير PDF'], ['stock', 'الجرد'], ['items', 'تحليل الأصناف'], ['sale', 'بيع'], ['installments', 'الأقساط'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
+  const NAV_ALL = [['home', 'الرئيسية'], ['close', 'تقفيل اليوم'], ['reports', 'تقرير الأرباح'], ['sheets', 'تقارير PDF'], ['stock', 'الجرد'], ['items', 'تحليل الأصناف'], ['sale', 'بيع'], ['installments', 'الأقساط'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
     ['purchase', 'المشتريات'], ['expenses', 'المصروفات'], ['products', 'المنتجات والمخزون'], ['log', 'سجل العمليات'], ['settings', 'الإعدادات']];
   const nav = () => NAV_ALL.filter(([k]) => !['reports', 'items', 'sheets', 'stock'].includes(k) || K.isOwner());
   const TABS = [['home', 'الرئيسية'], ['jobs', 'الصيانة'], ['sale', 'بيع'], ['tradein', 'استبدال'], ['more', 'المزيد']];
@@ -372,7 +376,7 @@ window.K = (() => {
     const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', return: 'log', plan: 'installments', purchase: 'purchase', tradein: 'tradein',
       product: 'products', expense: 'expenses', more: 'more' }[name] || name;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === base ||
-      (a.dataset.nav === 'more' && ['reports', 'items', 'sheets', 'stock', 'installments', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
+      (a.dataset.nav === 'more' && ['close', 'reports', 'items', 'sheets', 'stock', 'installments', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
     const seq = ++renderSeq;
     clearInterval(K.timer);
     main.innerHTML = '<div class="loading">جاري التحميل…</div>';

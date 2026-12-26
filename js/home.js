@@ -68,7 +68,8 @@
         <a class="btn" href="#jobs">${K.I.jobs} صيانة</a>
         <a class="btn" href="#tradein">${K.I.tradein} استبدال / شراء مستعمل</a>
         <a class="btn" href="#purchase">${K.I.purchase} فاتورة شراء</a>
-        <a class="btn" href="#expenses">${K.I.expenses} مصروف</a></div>
+        <a class="btn" href="#expenses">${K.I.expenses} مصروف</a>
+        <a class="btn" id="cl" href="#close">${K.I.close} تقفيل اليوم</a></div>
       <div id="dash"><div class="loading">جاري التحميل…</div></div>`;
 
     const load = async () => {

@@ -59,7 +59,8 @@
     let seq = 0;
     const load = async () => {
       const my = ++seq, r = period(p, off);
-      const d = await K.rpc('profit_report', { p_from: r.from ? key(r.from) : null, p_to: r.to ? key(r.to) : null });
+      const [d, de] = await Promise.all([K.rpc('profit_report', { p_from: r.from ? key(r.from) : null, p_to: r.to ? key(r.to) : null }),
+        p === 'day' ? K.q(K.sb.from('expenses').select('category,note,amount').eq('kind', 'daily').eq('expense_date', key(r.from)).order('id')) : []]);
       if (!alive() || my !== seq) return;
       const s = sum(d.days), rows = group(p, d.days, d.expenses), monthly = !['day', 'week'].includes(p), byMonth = monthly && p !== 'month';
       const cats = Object.entries(d.expenses.reduce((o, x) => (o[x.category] = (o[x.category] || 0) + Number(x.amount), o), {})).sort((a, b) => b[1] - a[1]);
@@ -85,7 +86,11 @@
           ${cats.map(([c, v]) => line(esc(c), v, '')).join('') || '<div class="muted small" style="padding:12px 0">لا مصروفات مسجلة</div>'}
           ${exp ? `<div class="total-box"><b>المجموع</b><b>${sar(exp)}</b></div>
           <div class="total-box big"><span>الباقي بعدها</span><span ${col(left)}>${sar(left)}</span></div>` : ''}</div>` : ''}
-        ${p === 'day' ? '' : `<div class="card"><h2>${p === 'week' ? 'يوم بيوم' : p === 'month' ? 'أسبوع بأسبوع' : 'شهر بشهر'}</h2>
+        ${p === 'day' ? `<div class="card"><div class="between"><h2 style="margin:0">المصروفات اليومية</h2><a href="#expenses" class="small">تسجيل</a></div>
+          ${de.map(x => line(`${esc(x.category)}${x.note ? ` — ${esc(x.note)}` : ''}`, x.amount, '')).join('') || '<div class="muted small" style="padding:12px 0">لا مصروفات في هذا اليوم</div>'}
+          ${de.length ? `<div class="total-box"><b>المجموع</b><b>${sar(de.reduce((a, x) => a + Number(x.amount), 0))}</b></div>` : ''}
+          <div class="muted small">حساب لوحده، غير مخصوم من الربح</div>
+          <a class="btn" style="margin-top:12px" href="#close/${key(r.from)}">${K.I.close} تقفيل اليوم</a></div>` : `<div class="card"><h2>${p === 'week' ? 'يوم بيوم' : p === 'month' ? 'أسبوع بأسبوع' : 'شهر بشهر'}</h2>
           ${!rows.length ? '<div class="empty">لا عمليات في هذه الفترة</div>' : byMonth
             ? `<table class="rep wide"><thead><tr><th>الشهر</th><th>الربح</th><th>المصروفات</th><th>الباقي</th><th>التراكمي</th></tr></thead>
               <tbody>${rows.map(x => `<tr><td>${x.label}</td>${cell(x.profit)}${cell(x.exp)}${cell(x.profit - x.exp, true)}<td class="num"><b>${whole(x.cum)}</b></td></tr>`).join('')}</tbody></table>`
