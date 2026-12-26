@@ -66,6 +66,8 @@
       const exp = cats.reduce((a, x) => a + x[1], 0), left = s.profit - exp;
       const whole = v => money(Math.round(v)), cell = (v, c) => `<td class="num" ${c ? col(v) : ''}>${whole(v)}</td>`;
       const line = (t, v, sign, extra = '') => `<div class="total-box"><span>${t}${extra ? ` <small class="muted">${extra}</small>` : ''}</span><span>${sign === '−' && v ? K.minus(v) : `${sign && v ? sign + ' ' : ''}${sar(v)}`}</span></div>`;
+      const paid = { payments: Object.fromEntries(d.payments.map(x => [x.method, x.amount])), collected: d.collected }, got = K.received(paid);
+      const pay = Object.keys(got).map(m => ({ method: m, amount: got[m], fee: Number(d.payments.find(x => x.method === m)?.fee || 0) })).sort((a, b) => b.amount - a.amount);
       const canPrev = r.from && d.first && key(r.from) > d.first;
       main.querySelector('#rep').innerHTML = `<div class="split"><div class="card">
           <div class="between">${r.from ? `<button class="btn sm" id="prev" ${canPrev ? '' : 'disabled'}>السابق</button>` : '<span></span>'}
@@ -89,8 +91,8 @@
               <tbody>${rows.map(x => `<tr><td>${x.label}</td>${cell(x.profit)}${cell(x.exp)}${cell(x.profit - x.exp, true)}<td class="num"><b>${whole(x.cum)}</b></td></tr>`).join('')}</tbody></table>`
             : `<table class="rep"><thead><tr><th>${p === 'month' ? 'الأيام' : 'اليوم'}</th><th>المبيعات</th><th>الربح</th><th>التراكمي</th></tr></thead>
               <tbody>${rows.map(x => `<tr><td>${x.label}</td>${cell(x.sales)}${cell(x.profit, true)}<td class="num"><b>${whole(x.cum)}</b></td></tr>`).join('')}</tbody></table>`}</div>`}
-        ${d.payments.length ? `<div class="card"><h2>طرق الدفع</h2><div class="list">${d.payments.map(x => `<div class="item" style="cursor:default"><div class="grow"><div class="t">${K.METHODS[x.method] || x.method}</div>
-            ${Number(x.fee) ? `<div class="s">${sar(x.amount)} − عمولة ${sar(x.fee)}</div>` : ''}</div><b>${sar(x.amount - x.fee)}</b></div>`).join('')}</div></div>` : ''}
+        ${pay.length || paid.payments.installment ? `<div class="card"><h2>طرق الدفع</h2><div class="list">${pay.map(x => `<div class="item" style="cursor:default"><div class="grow"><div class="t">${K.METHODS[x.method] || x.method}</div>
+            ${Number(x.fee) ? `<div class="s">${sar(x.amount)} − عمولة ${sar(x.fee)}</div>` : ''}</div><b>${sar(x.amount - x.fee)}</b></div>`).join('')}</div>${K.creditNote(paid)}</div>` : ''}
         ${d.top.length ? `<div class="card"><h2>الأكثر ربحاً</h2><div class="list">${d.top.map(x => `<div class="item" style="cursor:default"><div class="grow"><div class="t">${esc(x.name)}</div>
             <div class="s"><span class="num">${x.qty}</span> قطعة · مبيعات ${sar(x.net)}</div></div><b ${col(x.profit)}>${sar(x.profit)}</b></div>`).join('')}</div></div>` : ''}</div></div>`;
       const go = n => () => { off += n; load().catch(err => K.toast(K.errText(err), true)); };

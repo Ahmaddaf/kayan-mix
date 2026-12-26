@@ -40,7 +40,7 @@ window.K = (() => {
   K.who = id => K.profiles[id]?.full_name || '';
   K.val = (root, sel) => (root.querySelector(sel)?.value || '').trim();
 
-  K.METHODS = { cash: 'كاش', card: 'بطاقة', tabby: 'تابي', tamara: 'تمارا', transfer: 'تحويل', tradein: 'استبدال', credit: 'آجل' };
+  K.METHODS = { cash: 'كاش', card: 'بطاقة', tabby: 'تابي', tamara: 'تمارا', transfer: 'تحويل', tradein: 'استبدال', installment: 'أقساط', credit: 'آجل' };
   // Tabby/Tamara commission: the shop's share is what is left after it
   K.feeRate = m => m === 'tabby' ? Number(K.settings.tabby_rate ?? 10) : m === 'tamara' ? Number(K.settings.tamara_rate ?? 10) : 0;
   K.fee = (m, a) => Math.round(a * K.feeRate(m)) / 100;
@@ -73,7 +73,7 @@ window.K = (() => {
   K.jobBadge = s => `<span class="badge b-${(K.JOB[s] || ['', 'gray'])[1]}">${K.esc((K.JOB[s] || [s])[0])}</span>`;
   K.CATEGORIES = ['سكوترات كهربائية', 'دبابات كهربائية', 'سيارات أطفال كهربائية', 'ألعاب أطفال', 'بطاريات', 'شواحن',
     'محركات', 'كنترولرات', 'شاشات وعدادات', 'إطارات وتيوبات', 'فرامل', 'قطع غيار', 'إكسسوارات', 'أخرى'];
-  K.KIND = { sale: ['بيع', 'ب'], return: ['استرجاع', 'ر'], purchase: ['شراء', 'ش'], tradein: ['استبدال', 'س'], job: ['صيانة', 'ص'], expense: ['مصروف', 'م'] };
+  K.KIND = { sale: ['بيع', 'ب'], return: ['استرجاع', 'ر'], installment: ['قسط', 'ق'], purchase: ['شراء', 'ش'], tradein: ['استبدال', 'س'], job: ['صيانة', 'ص'], expense: ['مصروف', 'م'] };
 
   const P = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"';
   K.I = {
@@ -89,6 +89,7 @@ window.K = (() => {
     items: `<svg ${P}><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>`,
     reports: `<svg ${P}><path d="M4 20V4M4 20h16M8 16v-4M13 16V8M18 16v-6"/></svg>`,
     expenses: `<svg ${P}><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>`,
+    installments: `<svg ${P}><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>`,
     settings: `<svg ${P}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
     more: `<svg ${P}><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>`,
     search: `<svg ${P}><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`,
@@ -313,7 +314,7 @@ window.K = (() => {
     });
   };
 
-  const NAV_ALL = [['home', 'الرئيسية'], ['reports', 'تقرير الأرباح'], ['sheets', 'تقارير PDF'], ['stock', 'الجرد'], ['items', 'تحليل الأصناف'], ['sale', 'بيع'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
+  const NAV_ALL = [['home', 'الرئيسية'], ['reports', 'تقرير الأرباح'], ['sheets', 'تقارير PDF'], ['stock', 'الجرد'], ['items', 'تحليل الأصناف'], ['sale', 'بيع'], ['installments', 'الأقساط'], ['jobs', 'الصيانة'], ['tradein', 'استبدال ومستعمل'],
     ['purchase', 'المشتريات'], ['expenses', 'المصروفات'], ['products', 'المنتجات والمخزون'], ['log', 'سجل العمليات'], ['settings', 'الإعدادات']];
   const nav = () => NAV_ALL.filter(([k]) => !['reports', 'items', 'sheets', 'stock'].includes(k) || K.isOwner());
   const TABS = [['home', 'الرئيسية'], ['jobs', 'الصيانة'], ['sale', 'بيع'], ['tradein', 'استبدال'], ['more', 'المزيد']];
@@ -327,6 +328,7 @@ window.K = (() => {
           <span class="muted small">${K.esc(K.me.full_name)}</span></header>
         <div id="net" class="offline hide">لا يوجد اتصال بالإنترنت — العمليات لن تُحفظ حتى يعود الاتصال</div>
         <button id="upd" class="upd hide">نزل تحديث جديد للبرنامج — اضغط هنا</button>
+        <a id="due" class="due hide" href="#installments"></a>
         <main id="main"></main></div>
       <nav class="tabbar">${TABS.map(([k, t]) => `<a href="#${k}" data-nav="${k}" class="${k === 'sale' ? 'sell' : ''}">
         ${k === 'sale' ? `<span class="ic">${K.I.sale}</span>` : K.I[k]}<span>${t}</span></a>`).join('')}</nav></div>`;
@@ -364,13 +366,13 @@ window.K = (() => {
   K.render = async () => {
     const main = document.getElementById('main'); if (!main) return;
     if (goNew()) return;
-    checkNew();
+    checkNew(); K.checkDue();
     const [name, arg] = (location.hash.slice(1) || 'home').split('/');
     const view = K.views[name] || K.views.home;
-    const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', return: 'log', purchase: 'purchase', tradein: 'tradein',
+    const base = { job: 'jobs', 'job-new': 'jobs', sale: 'sale', receipt: 'log', return: 'log', plan: 'installments', purchase: 'purchase', tradein: 'tradein',
       product: 'products', expense: 'expenses', more: 'more' }[name] || name;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === base ||
-      (a.dataset.nav === 'more' && ['reports', 'items', 'sheets', 'stock', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
+      (a.dataset.nav === 'more' && ['reports', 'items', 'sheets', 'stock', 'installments', 'purchase', 'expenses', 'products', 'log', 'settings', 'more'].includes(base))));
     const seq = ++renderSeq;
     clearInterval(K.timer);
     main.innerHTML = '<div class="loading">جاري التحميل…</div>';
@@ -406,7 +408,8 @@ window.K = (() => {
     const [settings] = await Promise.all([
       K.q(sb.from('settings').select('*').eq('id', 1).maybeSingle()), K.loadProducts(), K.loadProfiles()]);
     K.settings = settings || {};
-    shell();
+    shell(); K.paintDue();
+    K.checkDue(true);
     K.render();
   };
 

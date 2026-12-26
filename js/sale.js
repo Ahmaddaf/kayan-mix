@@ -29,12 +29,11 @@
   const needsSerial = p => p.condition === 'used' || /سكوتر|دباب|سيار/.test(p.category);
 
   // ───────── sale
-  const newCart = () => ({ uid: K.uid(), items: [], customer_name: '', customer_phone: '', discount: 0, notes: '',
-    method: 'cash', mixed: false, pays: {}, tradein: null });
-  K.cart = K.cart || newCart();
+  const newCart = K.newCart = () => ({ uid: K.uid(), items: [], customer_name: '', customer_phone: '', discount: 0, notes: '',
+    method: 'cash', mixed: false, pays: {}, tradein: null, plan: K.newPlan() });
 
   K.views.sale = async main => {
-    const cart = K.cart;
+    const cart = K.cart = K.cart || newCart();
     main.innerHTML = `<div class="head"><h1>بيع جديد</h1>
       <button class="btn ghost" id="clear">تفريغ</button></div>
       <div class="split">
@@ -42,7 +41,7 @@
           <div id="res" class="results hide"></div>
           <h2 style="margin-top:16px">السلة</h2><div id="cartBox"></div></div>
         <div class="card stack" id="pay">
-          <div class="grid g2"><label class="field"><span>اسم العميل</span><input id="cn" value="${esc(cart.customer_name)}"></label>
+          <div class="grid g2"><label class="field"><span id="cnT">اسم العميل</span><input id="cn" value="${esc(cart.customer_name)}"></label>
             <label class="field"><span>الجوال</span><input id="cp" inputmode="tel" dir="ltr" value="${esc(cart.customer_phone)}"></label></div>
           <label class="row"><input type="checkbox" id="trOn" ${cart.tradein ? 'checked' : ''}><b>العميل يسلّم اسكوتراً قديماً (استبدال)</b></label>
           <div id="trBox" class="box stack ${cart.tradein ? '' : 'hide'}">
@@ -59,8 +58,9 @@
           <div id="totals"></div>
           <div><div class="field"><span>طريقة الدفع</span></div>
             <div class="seg" id="meth">${['cash', 'card', 'tabby', 'tamara', 'transfer'].map(m => `<button type="button" data-v="${m}" class="${!cart.mixed && cart.method === m ? 'on' : ''}">${K.METHODS[m]}</button>`).join('')}
-              <button type="button" data-v="mixed" class="${cart.mixed ? 'on' : ''}">مختلط</button></div>
-            <div id="mixBox"></div><div id="feeBox"></div></div>
+              <button type="button" data-v="mixed" class="${cart.mixed ? 'on' : ''}">مختلط</button>
+              <button type="button" data-v="installment" class="${!cart.mixed && cart.method === 'installment' ? 'on' : ''}">أقساط</button></div>
+            <div id="instBox"></div><div id="mixBox"></div><div id="feeBox"></div></div>
           <label class="field"><span>ملاحظة</span><input id="nt" value="${esc(cart.notes)}"></label>
           <div id="under"></div>
           <button class="btn pri big" id="go">تأكيد البيع</button></div></div>`;
@@ -84,7 +84,14 @@
       $('#under').innerHTML = under.length ? '<div class="stop">لا يمكن إتمام البيع: السعر أقل من التكلفة. عدّل السعر أو طريقة الدفع.</div>' : '';
       $('#go').disabled = under.length > 0;
     };
-    const payNow = () => cart.mixed ? Object.entries(cart.pays).map(([method, v]) => ({ method, amount: n(v) })) : [{ method: cart.method, amount: calc().due }];
+    const onPlan = () => !cart.mixed && cart.method === 'installment';
+    let planDraw = null;
+    const drawPlan = () => {
+      $('#cnT').innerHTML = onPlan() ? 'اسم العميل <b>*</b>' : 'اسم العميل';
+      if (!onPlan()) { planDraw = null; $('#instBox').innerHTML = ''; return; }
+      if (planDraw) planDraw(); else planDraw = K.planForm($('#instBox'), cart.plan, () => calc().due, drawFee);
+    };
+    const payNow = () => cart.mixed ? Object.entries(cart.pays).map(([method, v]) => ({ method, amount: n(v) })) : onPlan() ? K.planPays(cart.plan, calc().due) : [{ method: cart.method, amount: calc().due }];
     const watch = K.costWatch(() => ({ items: cart.items.map(i => ({ product_id: i.product_id, qty: i.qty, price: i.price })), discount: calc().disc, payments: payNow() }),
       list => { under = list; if (document.contains($('#go'))) paintUnder(); });
     const drawCart = () => {
@@ -110,7 +117,7 @@
         <div class="total-box big"><span>الإجمالي</span><span>${sar(c.total)}</span></div>
         ${c.tval ? `<div class="total-box"><span>قيمة الاسكوتر القديم</span><span>− ${sar(c.tval)}</span></div>
           <div class="total-box" style="font-weight:700"><span>المطلوب من العميل</span><span>${sar(c.due)}</span></div>` : ''}`;
-      drawMix(); drawFee();
+      drawPlan(); drawMix(); drawFee();
       paintUnder();
       $('#go').innerHTML = cart.items.length ? `تأكيد البيع — ${K.sarT(c.total)}` : 'تأكيد البيع';
     };
@@ -161,7 +168,7 @@
       drawCart();
     });
     $('#mixBox').addEventListener('input', e => { const m = e.target.dataset.m; if (m) { cart.pays[m] = e.target.value; updateLeft(); drawFee(); } });
-    K.seg(main, '#meth', v => { cart.mixed = v === 'mixed'; if (!cart.mixed) cart.method = v; drawMix(); drawFee(); });
+    K.seg(main, '#meth', v => { cart.mixed = v === 'mixed'; if (!cart.mixed) cart.method = v; drawPlan(); drawMix(); drawFee(); });
     $('#disc').addEventListener('input', () => { cart.discount = n($('#disc').value); drawTotals(); });
     $('#tVal').addEventListener('input', drawTotals);
     $('#trOn').addEventListener('change', () => { $('#trBox').classList.toggle('hide', !$('#trOn').checked); drawTotals(); });
@@ -183,8 +190,11 @@
           serial_no: K.val(main, '#tSer'), seller_id_no: K.val(main, '#tId'), condition_notes: K.val(main, '#tNote'),
           checklist: tChk(), photos: tPh.paths() };
       }
-      let payments;
-      if (cart.mixed) {
+      let payments, installments;
+      if (onPlan()) {
+        if (!K.val(main, '#cn')) throw new Error('اكتب اسم العميل لبيع الأقساط');
+        installments = K.planCheck(cart.plan, c.due); payments = K.planPays(cart.plan, c.due);
+      } else if (cart.mixed) {
         payments = Object.entries(cart.pays).map(([method, v]) => ({ method, amount: n(v) })).filter(x => x.amount > 0);
         const paid = payments.reduce((a, x) => a + x.amount, 0);
         if (Math.abs(paid - c.due) > 0.009) throw new Error(`مجموع الدفعات ${K.sarT(paid)} لا يساوي المطلوب ${K.sarT(c.due)}`);
@@ -192,9 +202,10 @@
       const res = await K.rpc('create_sale', { p: {
         client_uid: cart.uid, customer_name: K.val(main, '#cn'), customer_phone: K.val(main, '#cp'), discount: c.disc,
         notes: K.val(main, '#nt'), items: cart.items.map(i => ({ product_id: i.product_id, qty: i.qty, price: i.price, serial_no: i.serial_no })),
-        payments, tradein } });
+        payments, installments, tradein } });
       K.cart = newCart();
       K.toast(`تم البيع ${res.no}`);
+      if (installments) K.checkDue(true);
       K.loadProducts().catch(() => {});
       K.go(`#receipt/${res.id}`);
     });
@@ -219,7 +230,7 @@
       const cm = Object.fromEntries(costs.map(c => [c.sale_item_id, Number(c.unit_cost)]));
       profit = items.reduce((a, i) => a + Number(i.line_total) - i.qty * (cm[i.id] || 0), 0) - Number(sale.discount) - fee;
     }
-    const tr = trs[0], warranty = whole ? { html: '', text: '' } : await K.warranty(items);
+    const tr = trs[0], plan = pays.some(p => p.method === 'installment') ? await K.planOf(id) : null, warranty = whole ? { html: '', text: '' } : await K.warranty(items);
     const body = `<div class="receipt">${K.receiptHead()}<hr>
       <div class="c"><b>إيصال بيع</b> — <span class="num">${esc(sale.no)}</span><br><span class="small">${K.dt(sale.created_at)}</span></div>
       ${sale.customer_name ? `<div>العميل: ${esc(sale.customer_name)} ${sale.customer_phone ? `<span class="num">${esc(sale.customer_phone)}</span>` : ''}</div>` : ''}
@@ -228,9 +239,10 @@
       <table><tr><td>المجموع</td><td class="r num">${money(sale.subtotal)}</td></tr>
         ${Number(sale.discount) ? `<tr><td>الخصم</td><td class="r num">− ${money(sale.discount)}</td></tr>` : ''}
         <tr><td><b>الإجمالي</b></td><td class="r num"><b>${money(sale.total)} ر.س</b></td></tr>
-        ${pays.map(p => `<tr><td>${K.METHODS[p.method]}</td><td class="r num">${money(p.amount)}</td></tr>`).join('')}</table>
+        ${pays.map(p => `<tr><td>${plan ? (p.method === 'installment' ? 'الباقي أقساط' : p.method === 'tradein' ? K.METHODS.tradein : `الدفعة الأولى (${K.METHODS[p.method]})`) : K.METHODS[p.method]}</td><td class="r num">${money(p.amount)}</td></tr>`).join('')}</table>
+      ${K.planReceipt(plan)}
       ${tr ? `<hr><div class="small">اسكوتر مستلم بالاستبدال: ${esc(tr.device)} — <span class="num">${money(tr.value)}</span> ر.س</div>` : ''}
-      ${rets.list.length ? `<hr><div class="c"><b>${whole ? 'فاتورة مسترجعة' : 'استرجاع جزئي'}</b><br>رجع للعميل <span class="num">${money(rets.total)}</span> ر.س <span class="small num">(${rets.list.map(r => esc(r.no)).join('، ')})</span></div>` : ''}
+      ${rets.list.length ? `<hr><div class="c"><b>${whole ? 'فاتورة مسترجعة' : 'استرجاع جزئي'}</b><br>${plan ? 'قيمة الراجع' : 'رجع للعميل'} <span class="num">${money(rets.total)}</span> ر.س <span class="small num">(${rets.list.map(r => esc(r.no)).join('، ')})</span></div>` : ''}
       ${warranty.html}
       ${K.settings.receipt_note ? `<hr><div class="c small">${esc(K.settings.receipt_note)}</div>` : ''}
       <div class="c small" style="margin-top:8px">شكراً لزيارتكم</div></div>`;
@@ -250,13 +262,14 @@
           ${sale.notes ? `<div><span class="muted">ملاحظة:</span> ${esc(sale.notes)}</div>` : ''}
           ${tr ? `<a class="btn gold" href="#tradein/${tr.id}">الاسكوتر المستعمل ${esc(tr.no)}</a>` : ''}
           ${sale.job_id ? `<a class="btn" href="#job/${sale.job_id}">${K.I.jobs} عملية الصيانة</a>` : ''}
+          ${plan ? `<a class="btn" id="pl" href="#plan/${sale.id}">${K.I.installments} متابعة الأقساط</a>` : ''}
           ${K.returnLinks(rets)}
           ${K.isOwner() && !sale.job_id ? '<button class="btn danger" id="void">حذف الفاتورة</button>' : ''}</div></div>`;
     main.querySelector('#pr').onclick = () => K.print(body);
     const v = main.querySelector('#void');
     if (v) v.onclick = async () => {
-      if (!(await K.ask(rets.list.length ? 'حذف الفاتورة والاسترجاع المسجل عليها؟' : 'حذف الفاتورة وإرجاع المنتجات للمخزون؟', { ok: 'حذف', danger: true }))) return;
-      await K.busy(v, async () => { await K.rpc('void_sale', { p_id: sale.id, p_reason: '' }); K.toast('حُذفت الفاتورة'); await K.loadProducts(); K.goneTo('#log'); });
+      if (!(await K.ask(plan?.payments.length ? 'حذف الفاتورة وأقساطها والدفعات المستلمة عليها؟' : rets.list.length ? 'حذف الفاتورة والاسترجاع المسجل عليها؟' : 'حذف الفاتورة وإرجاع المنتجات للمخزون؟', { ok: 'حذف', danger: true }))) return;
+      await K.busy(v, async () => { await K.rpc('void_sale', { p_id: sale.id, p_reason: '' }); K.toast('حُذفت الفاتورة'); await K.loadProducts(); if (plan) K.checkDue(true); K.goneTo('#log'); });
     };
   };
 })();

@@ -151,6 +151,7 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .ico svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ico.sale{background:var(--red-soft);color:var(--red)}
 .ico.return{background:var(--gold-soft);color:var(--gold)}
+.ico.installment{background:var(--gold-soft);color:var(--gold)}
 .ico.purchase{background:var(--blue-soft);color:var(--blue)}
 .ico.tradein{background:var(--gold-soft);color:var(--gold)}
 .ico.job{background:var(--green-soft);color:var(--green)}
@@ -263,7 +264,7 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .rep th{font-weight:500;color:var(--muted);font-size:13.5px}
 .rep th,.rep td{padding:10px 4px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 .rep th:first-child,.rep td:first-child{text-align:right}
-@media(max-width:600px){#meth{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){#meth{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}#meth [data-v=installment]{grid-column:1/-1}}
 .rep tr:last-child td{border-bottom:0}
 .rep.wide{font-size:14px}.rep.wide th{font-size:12.5px}.rep.wide th,.rep.wide td{padding:10px 2px}
 .states{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:8px}
@@ -276,3 +277,6 @@ a.chip{text-decoration:none;color:var(--ink)}a.chip.on{color:var(--bg)}
 .under{grid-column:1/-1;color:var(--red);font-weight:600;font-size:14.5px}.under:empty{display:none}
 .stop{padding:12px;border-radius:11px;background:var(--red-soft);color:var(--red);font-weight:700}
 .rep.fix{table-layout:auto}.rep.fix td{white-space:normal}.rep.fix td.num{white-space:nowrap}.rep.fix td:first-child{line-height:1.4}
+.irow{display:grid;grid-template-columns:22px minmax(0,1.3fr) minmax(0,1fr);gap:8px;align-items:center;margin-top:8px}.irow>.num{color:var(--muted);text-align:center}
+.due{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;background:var(--gold);color:#1a1a1a;font-weight:700;text-decoration:none;text-align:center}
+.due.hide{display:none}.due svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

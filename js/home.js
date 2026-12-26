@@ -9,9 +9,15 @@
     if (period === 'year') { start.setMonth(0, 1); }
     return { from: K.dayStart(start), to: K.dayStart(K.today(), 1) };
   };
+  // money really received by method: what was paid with the invoices plus the installments collected later
+  K.received = d => { const o = { ...(d.payments || {}) }; delete o.installment; Object.entries(d.collected || {}).forEach(([m, v]) => { o[m] = Number(o[m] || 0) + Number(v); }); return o; };
+  K.creditNote = d => {
+    const got = Object.values(d.collected || {}).reduce((a, v) => a + Number(v), 0), out = Number(d.payments?.installment || 0);
+    return `${got ? `<div class="between small" style="margin-top:10px"><span>منها أقساط محصّلة</span><b>${sar(got)}</b></div>` : ''}${out ? `<div class="between small" style="margin-top:6px"><span>بيع باقي على أقساط</span><b>${sar(out)}</b></div>` : ''}`;
+  };
   K.PERIODS = [['today', 'اليوم'], ['week', '7 أيام'], ['month', 'هذا الشهر'], ['year', 'هذه السنة']];
 
-  K.actLink = a => ({ sale: `#receipt/${a.id}`, return: `#receipt/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}`, expense: `#expense/${a.id}` })[a.kind];
+  K.actLink = a => ({ sale: `#receipt/${a.id}`, return: `#receipt/${a.id}`, installment: `#plan/${a.id}`, purchase: `#purchase/${a.id}`, tradein: `#tradein/${a.id}`, job: `#job/${a.id}`, expense: `#expense/${a.id}` })[a.kind];
   K.actItem = a => {
     const [label, ch] = K.KIND[a.kind];
     return `<a class="item" href="${K.actLink(a)}"><span class="ico ${a.kind}">${ch}</span>
@@ -58,6 +64,7 @@
       <div class="chips" id="per">${K.PERIODS.map(([k, t]) => `<button class="chip ${k === period ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div></div>
       <div class="row" style="margin-bottom:16px">
         <a class="btn pri" href="#sale">${K.I.sale} بيع جديد</a>
+        <a class="btn" href="#installments">${K.I.installments} أقساط</a>
         <a class="btn" href="#jobs">${K.I.jobs} صيانة</a>
         <a class="btn" href="#tradein">${K.I.tradein} استبدال / شراء مستعمل</a>
         <a class="btn" href="#purchase">${K.I.purchase} فاتورة شراء</a>
@@ -88,8 +95,8 @@
           <span class="sub"><span class="num">${p.count}</span> فاتورة${p.credit > 0 ? ` · آجل <span class="num">${money(p.credit)}</span>` : ''}</span></a>
       </div>
       <div class="grid g2" style="margin-top:14px">
-        <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(d.payments || {}, ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'], d.fees)}
-          <p class="muted small" style="margin:10px 0 0">تشمل المصنعية. الاستبدال قيمة اسكوترات وليس نقداً.</p></div>
+        <div class="card"><h2>المقبوضات حسب طريقة الدفع</h2>${bars(K.received(d), ['cash', 'card', 'tabby', 'tamara', 'transfer', 'tradein'], d.fees)}
+          ${K.creditNote(d)}<p class="muted small" style="margin:10px 0 0">تشمل المصنعية. الاستبدال قيمة اسكوترات وليس نقداً.</p></div>
         <div class="card"><h2>${period === 'today' ? 'الأكثر مبيعاً اليوم' : 'المبيعات حسب اليوم'}</h2>
           ${period === 'today' ? (d.top.length ? `<div class="list">${d.top.map(x => `<div class="item"><div class="grow t">${esc(x.name)}</div>
             <span class="muted num">×${x.qty}</span><b>${sar(x.total)}</b></div>`).join('')}</div>` : '<div class="empty">لا مبيعات بعد</div>')

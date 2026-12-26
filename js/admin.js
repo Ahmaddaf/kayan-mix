@@ -90,7 +90,7 @@
     d.setDate(d.getDate() - 30); const from = K.dayKey(d);
     let kind = 'all';
     main.innerHTML = `<div class="head"><h1>سجل العمليات</h1></div>
-      <div class="row" style="margin-bottom:12px"><div class="chips" id="kc">${[['all', 'الكل'], ['sale', 'مبيعات'], ['return', 'استرجاع'], ['purchase', 'مشتريات'], ['tradein', 'استبدال ومستعمل'], ['job', 'صيانة'], ['expense', 'مصروفات']]
+      <div class="row" style="margin-bottom:12px"><div class="chips" id="kc">${[['all', 'الكل'], ['sale', 'مبيعات'], ['return', 'استرجاع'], ['installment', 'أقساط'], ['purchase', 'مشتريات'], ['tradein', 'استبدال ومستعمل'], ['job', 'صيانة'], ['expense', 'مصروفات']]
         .map(([k, t], i) => `<button class="chip ${i ? '' : 'on'}" data-k="${k}">${t}</button>`).join('')}</div></div>
       <div class="row" style="margin-bottom:12px"><label class="field"><span>من</span><input type="date" id="fr" value="${from}"></label>
         <label class="field"><span>إلى</span><input type="date" id="to" value="${to}"></label></div>
@@ -189,6 +189,7 @@
     const inRange = (tbl, sel = '*', col = 'created_at') => K.all(() => sb().from(tbl).select(sel).gte(col, fr).lt(col, to).order(col));
     const [sales, purchases, tradeins, jobs, moves, expenses] = await Promise.all([inRange('sales'), inRange('purchases'), inRange('tradeins'), inRange('jobs_view'), inRange('stock_moves'),
       K.all(() => sb().from('expenses').select('*').gte('expense_date', fromD).lte('expense_date', toD).order('expense_date'))]);
+    const plans = await K.rpc('installments_list', {});
     const ids = sales.map(s => s.id), pids = purchases.map(p => p.id);
     const chunk = async (tbl, col, list, sel = '*') => {
       const out = [];
@@ -224,6 +225,8 @@
           'الدفع': [...new Set([...jpays.filter(p => p.job_id === j.id), ...pays.filter(p => sl && p.sale_id === sl.id)].map(p => K.METHODS[p.method]))].join(' + '),
           'عمولة المصنعية': jpays.filter(p => p.job_id === j.id).reduce((a, p) => a + Number(p.fee || 0), 0),
           'النوع': j.internal ? 'تجديد مستعمل' : 'صيانة', 'الحالة': j.internal ? K.JOB[j.status][0] : 'مكتملة', 'الموظف': K.who(j.created_by) }; }),
+      'الأقساط (كل المفتوح والمسدد)': plans.map(x => ({ 'الفاتورة': x.no, 'التاريخ': dt(x.at), 'العميل': x.name, 'الجوال': x.phone || '', 'مبلغ الأقساط': num(x.debt), 'المدفوع منها': num(x.paid), 'الباقي': num(x.remain),
+        'عدد الأقساط': x.n, 'الباقي منها': x.n_left, 'القسط القادم': x.due || '', 'المستحق الآن': num(x.due_now) })),
       'المصروفات': expenses.map(e => ({ 'الرقم': e.no, 'التاريخ': e.expense_date, 'يومي/شهري': e.kind === 'monthly' ? 'شهري' : 'يومي', 'الشهر': e.month ? e.month.slice(0, 7) : '', 'النوع': e.category, 'المبلغ': num(e.amount), 'الدفع': K.METHODS[e.pay_method],
         'ملاحظة': e.note || '', 'الموظف': K.who(e.created_by) })),
       'المخزون الحالي': K.products.map(p => ({ 'المنتج': p.name, 'القسم': p.category, 'الحالة': p.condition === 'used' ? 'مستعمل' : 'جديد', 'الباركود': p.barcode || '',
